@@ -1,5 +1,9 @@
 # m68000-rust
 
+> **Lineage:** m68000-python → **m68000-rust** → m68000-rust-fast · megadrive-rust pins it ·
+> fixes start in m68000-python and flow down by merges ·
+> [family charter](https://github.com/alewman/emulator-lineage/blob/main/docs/charter.md)
+
 A Rust Motorola MC68000 instruction core transcribed from
 [m68000-python](https://github.com/alewman/m68000-python) and proven
 equivalent to it at every processor boundary: the boundary kind, the clocks,

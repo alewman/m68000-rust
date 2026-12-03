@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Rung 5: the interrupt and STOP scenarios as manifests with events, diffed
 # against the reference.
 # Usage: scripts/rung5.sh [m68000-python checkout] [python]

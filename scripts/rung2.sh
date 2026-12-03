@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Rung 2: all 127 SingleStepTests/m68000 files, 317,500 cases: registers, RAM,
 # prefetch, bus transactions, clocks, and step_clocks at every access end.
 # Usage: scripts/rung2.sh [corpus v1 directory]

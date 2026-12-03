@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Rung 3: the replay manifests of the reference's MAME 0.285 lockstep runs
 # (real game code with its interrupts), diffed in lockstep against the
 # reference through a pipe. The manifests are made from ROMs and MAME traces,

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Rung 6: SingleStepTests/680x0 as a detector. This core's classification of
 # every disagreement must be the reference's, line for line: the reference's
 # scripts/classify_680x0.py and m68k-680x0 both print the table, and the two

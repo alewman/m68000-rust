@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Fetch the exact SingleStepTests/m68000 revision m68000-python is certified against.
 # Usage: scripts/fetch_test_vectors.sh [destination]
 set -euo pipefail

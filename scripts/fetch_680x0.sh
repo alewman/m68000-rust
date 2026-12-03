@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Fetch the 68000 part of SingleStepTests/680x0 (Tom Harte's corpus) at the
 # revision m68000-python classifies. It has no license file: fetched for
 # local use only, never committed.
