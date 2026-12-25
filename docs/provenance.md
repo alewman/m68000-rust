@@ -24,6 +24,8 @@ checked here. No GPL source was opened.
 | `scripts/*.sh` | fetch SingleStepTests (MIT; 680x0 no licence stated, run only), m68000-python, and flamewing's verifier (GPL-3.0, built and run; only its table's SHA-256 is compared) | clean |
 | `tests/data/*.json(l)` | m68000-python's conformance manifests (own) | clean |
 | `tests/data/instruction-words.bin` | generated from m68000-python's disassembler at `38dbd0f` | clean |
+| `tests/data/ipl_sampling.tsv` | m68000-python's `validation/ipl_sampling.tsv` (own) | clean |
+| `scripts/seeded_faults.py`, `src/bin/m68k-ipl.rs`, `scripts/rung7.sh` | own (2026-12-25) | clean |
 | SPDX headers | `// SPDX-License-Identifier: MIT` on every `src/` and `tests/` file (2026-11-19) | clean |
 
 Counts: clean 4 (own additions) + inherited (after wave 2: no rewrite, no unclear; cite: Musashi in `bcd.rs`, MAME `m68000.cpp` in `cpu.rs`).

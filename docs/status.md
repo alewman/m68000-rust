@@ -1,13 +1,44 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Status
 
-Where `main` stands on 2026-12-22, at commit `fd45f83` (2026-12-02). Every count names the
-commit and the date of the run it came from. What each rung compares is in
+Where the crate stands on 2026-12-25, at commit `b3783d7` (the carry of m68000-python
+`de16351`, on `fd45f83`); the sections of 2026-12-22 below are the baseline it was carried on.
+Every count names the commit and the date of the run it came from. What each rung compares is in
 [validation.md](validation.md).
 
 Every rung shows agreement with m68000-python, the Python reference, or with a test set the
 reference also runs. None is evidence about a real 68000; for that, read the reference's
 `docs/claims.md`.
+
+## The 68000's own sample (2026-12-25, commit `b3783d7`)
+
+The port of m68000-python `5ad9e84`, `ef33f4d` and `21f3ed1` (at the pin `de16351`, whose
+`src/` adds `ipl_sample_clock` to `4454d54`'s; megadrive-python pins `de16351`).
+`M68000::ipl_sample_clock()` is the clock of the step at which the interrupt inputs were
+sampled: the start of the last microword that loads IR from IRC, None when a step loaded no
+instruction. It is set in both prefetches before their 4 clocks; the handlers whose microcode
+loads IR earlier put their own clock back after the closing prefetch (ADDX/SUBX, CMPM,
+ABCD/SBCD, MOVE/MOVEM/MOVEP/LINK/UNLK, PEA indexed, RESET); it is cleared at the start of every
+step and after the step or reset that halts the CPU. It is not part of `CpuState` nor of
+`state.rs`: a host keeps its own deadline. It changes no clock, no bus cycle and no level taken.
+
+rustc 1.100.1 on a shared Linux machine under load, at low priority; the reference was the
+m68000-python checkout at `de16351`, its Python on PyPy for rungs 3, 6 and 7.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Tests | `cargo test --release` | 11 passed (`tests/ipl_sample.rs`: the forms of `validation/ipl_sampling.tsv` — including the DMA figures, the PEA entre-cycles sample and RESET — the no-sample steps, the halting step and reset, and every opcode's rule with 0 and 5 registers in a MOVEM list; plus the existing instruction-length, rung-1 and README checks) |
+| Format and lints | `cargo fmt --check`, `cargo clippy --release --all-targets -- -D warnings` | clean |
+| Rung 1: three example programs side by side with the reference | `scripts/rung1.sh <m68000-python> <python>` | 3 of 3 `traces are identical` |
+| Rung 2: SingleStepTests/m68000 (pin `64b2531`) | `scripts/rung2.sh <corpus v1 directory>` | `TOTAL: 317500 passed, 0 failed / 317500 cases in 127 files; step_clocks checked in 261894` |
+| Rung 3: the two recorded MAME 0.285 runs replayed through both cores | `scripts/rung3.sh <manifest> <m68000-python> <python>` | Genesis Altered Beast 28,253,448 records, 306,763,197 clocks; System 16B Altered Beast 24,597,382 records, 263,504,451 clocks; both `traces are identical` |
+| Rung 4: the BCD tables | `scripts/rung4.sh` | `BCD tables: all 525,312 inputs agree` |
+| Rung 5: twenty interrupt and STOP scenarios side by side | `scripts/rung5.sh <m68000-python> <python>` | 20 of 20 `traces are identical` |
+| Rung 6: SingleStepTests/680x0 (pin `e0d5ece`) classified as the reference classifies it | `scripts/rung6.sh <SST_680X0> <m68000-python> <python>` | `787,660 of 1,000,060 cases agree`; `rung 6: the classification is the reference's, line for line` |
+| Rung 7: `ipl_sample_clock` for every opcode | `scripts/rung7.sh <m68000-python> <python>` | `ipl_sample_clock is the reference's for every opcode (131,070 lines)` |
+| Deliberate faults | `python3 scripts/seeded_faults.py` | 9 of 9 caught: the field not cleared; set after the 4 clocks in each prefetch; a handler's own clock left out (ALU, BCD, loads, system); None missing after the double fault in a step and in a reset |
+
+Both game replays ran on 2026-12-25; rung 3 had been owed at the previous commit.
 
 This repository's history was reset to one commit, `6d701a5`, on 2026-11-20, and so was the
 reference's. A hash older than that (in [build-record.md](build-record.md),
@@ -54,14 +85,15 @@ committed anywhere. Rung 6 needs a test set with no licence, kept outside this r
 
 ## Upstream and downstream
 
-Upstream is m68000-python. This crate transcribes commit `4454d54`
-(`scripts/fetch_m68000python.sh`). The reference's `main` is at `587c2a2`; nothing in its `src/`
-since the pin changes behaviour, so nothing is waiting to be carried down.
+Upstream is m68000-python. This crate transcribes commit `de16351`
+(`scripts/fetch_m68000python.sh`), whose `src/` is `4454d54`'s plus `ipl_sample_clock` (the tree
+of `21f3ed1`). The reference's `main` has gone on to `01bb5f9` (a reset fix); it is not carried
+here, as megadrive-python pins `de16351`.
 
 | Depends on this crate | At revision (its `Cargo.toml`, read 2026-12-22) |
 | --- | --- |
 | m68000-rust-fast (the speed fork) | merges `main`; last merge `fd45f83` |
-| megadrive-rust, segacd-rust | git revision `8a5bbb7` |
+| megadrive-rust, segacd-rust | git revision `8a5bbb7`; megadrive-rust's carry of 2026-12-25 pins `b3783d7` |
 | neogeo-rust and neogeo-rust-fast | git revision `fd45f83` |
 | cps2-rust, system16-rust, saturn-rust and the first and last one's `-fast` forks | a copy at `fd45f83` under their `external/` |
 
@@ -77,6 +109,5 @@ will meet two new files with names it also uses or may use, `docs/status.md` and
 
 ## Owed
 
-- A run of rung 3 at the current commit (the other five were run on 2026-12-22 and 2026-12-23).
 - A script that runs every rung in order (the fork has `scripts/ladder.sh`; this repository has
-  only the six rung scripts), and a wider set of deliberate faults than the two on record.
+  only the seven rung scripts).

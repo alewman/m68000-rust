@@ -110,3 +110,19 @@ job of a `-fast` fork, as z80-rust-fast is for the Z80.
   was tried against rungs 3 and 4.
 - **Speed.** The table is one run of 2026-10-02 on one build; it was not repeated and no other
   code layout was measured.
+
+
+## Notes of 2026-12-25
+
+- **The pin and the sample clock.** The reference pin is m68000-python `de16351` (the tree of
+  `21f3ed1`); its `src/` is `4454d54`'s plus `ipl_sample_clock`. Rung 7 (`scripts/rung7.sh`,
+  `src/bin/m68k-ipl.rs`) runs the reference's own set-up for every opcode with 0 and 5 registers
+  in a MOVEM list and diffs the opcode, list length, step clocks and sample clock or `-`:
+  131,070 lines identical.
+- **Faults.** `scripts/seeded_faults.py` puts nine deliberate faults into a copy of `src/` and
+  runs `tests/ipl_sample.rs`: the field not cleared at the start of a step; set after the 4
+  clocks in each prefetch; a handler's own clock left out (ALU, BCD, loads, system); None missing
+  after the double fault (step and reset). All nine are caught.
+- **Rung 3 run again.** Both replays were run on 2026-12-25 against `de16351` on PyPy: Genesis
+  Altered Beast 28,253,448 records and System 16B Altered Beast 24,597,382 records, both
+  `traces are identical`.

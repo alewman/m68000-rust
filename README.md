@@ -103,14 +103,15 @@ small number, and none was tried against rungs 3 and 4. [docs/status.md](docs/st
 command, count, commit and date; [docs/validation.md](docs/validation.md) the pinned versions.
 
 ```console
-cargo test --release                                   # 4 tests, seconds, needs nothing else
+cargo test --release                                   # 11 tests, seconds, needs nothing else
 scripts/fetch_test_vectors.sh && scripts/rung2.sh      # SingleStepTests/m68000 at its pin, then rung 2
 scripts/rung4.sh                                       # the BCD tables
-scripts/fetch_m68000python.sh && scripts/rung1.sh && scripts/rung5.sh   # the reference at its pin
+scripts/fetch_m68000python.sh && scripts/rung1.sh && scripts/rung5.sh && scripts/rung7.sh   # the reference at its pin
 ```
 
 Continuous integration runs the format check, the lints, the tests and rungs 2 and 4 at every push.
-Rung 3 needs recordings of two games made with MAME; rung 6 a test set with no licence (validation.md).
+Rung 3 needs recordings of two games made with MAME; rung 6 a test set with no licence; rung 7
+every opcode's sample clock side by side with the reference (validation.md).
 
 ## Where it sits in the family
 
@@ -119,7 +120,8 @@ the specification, where hardware behaviour is defined and corrected; the Rust o
 transcribes it line by line and must match it on every bus cycle; the fast one makes that faster
 without changing a cycle. So a wrong behaviour found here is not fixed here: it is reported to
 m68000-python with a way to reproduce it, fixed there, and carried down. This crate transcribes
-m68000-python commit `4454d54`. The family's Rust machines with a 68000 (the Mega Drive, Sega CD,
+m68000-python commit `de16351` (whose `src/` is `4454d54`'s plus `ipl_sample_clock`).
+The family's Rust machines with a 68000 (the Mega Drive, Sega CD,
 Neo Geo, CP System II, System 16 and Saturn boards, none public yet) pin it at a fixed revision.
 
 ## More to read
