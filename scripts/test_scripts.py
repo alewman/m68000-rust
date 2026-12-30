@@ -148,6 +148,7 @@ class Scripts(unittest.TestCase):
         own = self.env.pop("M68000_PYTHON_COMMIT")
         rungs = (["1"], ["5"], ["6", "corpus"], ["7"])
         commands = [[f"scripts/rung{n}.sh", *rest, reference, "python3"] for n, *rest in rungs]
+        commands.append(["python3", "scripts/reference_sweep.py", "--reference", reference])
         for command in commands:
             with self.subTest(command=command):
                 code, said = self.run_it(*command)
@@ -160,6 +161,13 @@ class Scripts(unittest.TestCase):
         code, said = self.run_it(*commands[0], M68000_PYTHON_COMMIT=own)
         self.assertEqual(code, 2, said)
         self.assertIn("more.py", said)
+
+    # -- the sweep ---------------------------------------------------------------------
+
+    def test_the_sweep_without_the_reference_is_not_run(self) -> None:
+        code, said = self.run_it("python3", "scripts/reference_sweep.py")
+        self.assertEqual(code, 2, said)
+        self.assertIn("NOT RUN", said)
 
 
 if __name__ == "__main__":
