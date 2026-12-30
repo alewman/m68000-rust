@@ -264,6 +264,44 @@ fn a_reset_is_not_a_record_but_its_clocks_count() {
         (run.steps, run.clocks, run.reason)
     });
     assert_eq!(ends[0], ends[1], "a run without records counts the same");
+    let nops = json!([{"address": 0x1000, "data": "4e714e714e714e71"}]);
+    let change = json!({"memory": nops, "stop": {"max_steps": 3}});
+    let manifest = load(&document("", change)).unwrap();
+    let end = trace_manifest(&manifest, false, |_| panic!("a record nobody asked for"));
+    assert_eq!((end.steps, end.clocks, end.reason), (3, 12, "max_steps"));
+    // A reset ends a STOP.
+    let stopped = json!([{"address": 0, "data": "0000800000001000"},
+                         {"address": 0x1000, "data": STOP}]);
+    let stop = json!({"max_steps": 4});
+    let (records, ended) = run(
+        "",
+        json!({"initial": null, "reset": true, "memory": stopped, "events": events, "stop": stop}),
+    );
+    assert_eq!(ended, (3, 12, "idle"));
+    let seen: Vec<_> = records
+        .iter()
+        .map(|record| (record.kind, record.before.stopped, record.before.clock))
+        .collect();
+    let (instruction, idle) = (BoundaryKind::Instruction, BoundaryKind::StoppedIdle);
+    assert_eq!(
+        seen,
+        [
+            (instruction, false, 40),
+            (idle, true, 44),
+            (instruction, false, 88),
+        ]
+    );
+}
+
+/// The highest vector number `_acknowledge` takes, and the highest word a trace can hold.
+#[test]
+fn the_highest_vector_and_word_are_taken() {
+    let manifest = load(&document(NOP, json!({"acknowledge": {"4": 255}}))).unwrap();
+    assert_eq!(manifest.acknowledge[4], 255);
+    let mut record: Value = serde_json::from_str(&record_to_json(&one_record())).unwrap();
+    record["accesses"] = json!([["w", 0, 0xFFFF, 2]]);
+    let read = parse_line(&record.to_string()).unwrap().unwrap();
+    assert_eq!(accesses(&read), [(true, 0, 0xFFFF)]);
 }
 
 /// `test_a_bus_error_range_faults_reads_and_writes` and

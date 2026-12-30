@@ -736,3 +736,16 @@ fn the_opcode_map_has_45815_words() {
         assert_eq!(names()[word], op, "{word:04X}");
     }
 }
+
+/// What `capture_state` of a new `M68000CPU` and a `CPUState()` hold.
+#[test]
+fn a_new_cpu_is_in_the_reference_s_first_state() {
+    let zero = CpuState::default();
+    assert_eq!((zero.sr, zero.pc, zero.ir, zero.irc), (0x2700, 0, 0, 0));
+    let new = M68000::new(cpu().bus).capture_state();
+    let first = CpuState {
+        pc: 0xFFFF_FFFC,
+        ..zero
+    };
+    assert_eq!(new, first);
+}
