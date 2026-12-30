@@ -169,6 +169,20 @@ class Scripts(unittest.TestCase):
         self.assertEqual(code, 2, said)
         self.assertIn("NOT RUN", said)
 
+    # -- the faults --------------------------------------------------------------------
+
+    def test_every_rule_fault_still_fits(self) -> None:
+        text = (ROOT / "scripts/rule_faults.txt").read_text(encoding="utf-8")
+        faults = text.split("\n== ")[1:]
+        self.assertEqual(len({fault.split(" | ")[0] for fault in faults}), 118)
+        for fault in faults:
+            head, *lines = fault.rstrip("\n").split("\n")
+            name, _, path = head.split(" | ")
+            old, new = ("\n".join(x[1:] for x in lines if x[0] == sign) for sign in "-+")
+            with self.subTest(name=name):
+                self.assertNotEqual(old, new)
+                self.assertEqual((ROOT / path).read_text(encoding="utf-8").count(old), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
