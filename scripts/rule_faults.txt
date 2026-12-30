@@ -1,0 +1,513 @@
+# SPDX-License-Identifier: MIT
+# One fault for each rule that a test of m68000-python (de16351) holds, with that test's name,
+# and a few for what only this crate has. Nothing has to be fetched to judge them.
+#
+#   == name | reference test | file
+#   -text that is in the file exactly once (it may be part of a line)
+#   +what takes its place (none: the text goes)
+== bra-ff | test_coverage_gaps.bra_takes_every_eight_bit_displacement | src/control.rs
+-if displacement != 0 {
++if displacement != 0 && displacement != 0xFF {
+== bsr-word-return | test_coverage_gaps.bra_and_bsr_take_a_sixteen_bit_displacement | src/control.rs
+-let returns = if opcode & 0xFF == 0 {
++let returns = if opcode & 0xFF == 0xFF {
+== cond-gt | test_coverage_gaps.bcc_every_condition_against_every_ccr | src/flags.rs
+-14 => !z && n == v, // GT
++14 => n == v, // GT
+== bcc-word-not-taken | test_coverage_gaps.bcc_not_taken_with_a_word_displacement_costs_twelve | src/control.rs
+-        self.cycles += 4;
+-        if opcode & 0xFF == 0 {
++        self.cycles += 2;
++        if opcode & 0xFF == 0 {
+== moveq-sign | test_coverage_gaps.moveq_every_register_and_every_byte | src/loads.rs
+-let value = sign_extend_8(u32::from(opcode)) as u32;
+-        self.flags_logic(value, 4);
++let value = u32::from(opcode & 0xFF);
++        self.flags_logic(value, 4);
+== quick-eight | test_coverage_gaps.addq_and_subq_every_quick_value_on_a_data_register | src/alu.rs
+-[8, 1, 2, 3, 4, 5, 6, 7]
++[0, 1, 2, 3, 4, 5, 6, 7]
+== quick-an-word | test_coverage_gaps.addq_and_subq_on_an_address_register_touch_the_whole_register | src/alu.rs
+-self.r[an].wrapping_add(data)
++((self.r[an] & 0xFFFF_0000) | (self.r[an].wrapping_add(data) & 0xFFFF))
+== move-absl-order | test_coverage_gaps.move_combinations_the_gate_never_runs | src/loads.rs
+-let address = (high << 16) | u32::from(self.irc);
+-            self.flags_logic(value, size);
++let address = (high << 16) | (u32::from(self.irc) ^ u32::from(source == ABSL && size == 1));
++            self.flags_logic(value, size);
+== addi-absw | test_coverage_gaps.addi_word_to_absolute_short | src/alu.rs
+-let source = self.immediate(size)?;
+-        self.modify(
++let source = self.immediate(size)?;
++        self.cycles += 2 * u32::from(opcode == 0x0678);
++        self.modify(
+== illegal-vector | test_coverage_gaps.the_illegal_instruction_takes_vector_four | src/core.rs
+-VECTOR_ILLEGAL: u32 = 4;
++VECTOR_ILLEGAL: u32 = 5;
+== exception-stays-user | test_coverage_gaps.the_illegal_instruction_is_taken_in_user_mode_on_the_supervisor_stack | src/core.rs
+-self.set_sr_internal((saved | S) & !T);
++self.sr = (saved | S) & !T;
+== divzero-pc | test_coverage_gaps.divide_by_zero_takes_vector_five_and_leaves_the_dividend | src/system.rs
+-VECTOR_ZERO_DIVIDE, self.pc.wrapping_sub(2)
++VECTOR_ZERO_DIVIDE, self.pc.wrapping_sub(4)
+== divu-boundary-clocks | test_coverage_gaps.divu_overflow_at_the_boundary (clocks: test_corpus) | src/alu.rs
+-if remainder >= divisor {
+-        return 10;
++if remainder > divisor {
++        return 10;
+== divu-boundary | test_coverage_gaps.divu_overflow_at_the_boundary_leaves_the_operands_alone | src/alu.rs
+-if quotient > 0xFFFF {
++if quotient > 0x1_0000 {
+== divs-boundary | test_coverage_gaps.divs_at_the_signed_boundaries | src/alu.rs
+-(-0x8000..=0x7FFF)
++(-0x7FFF..=0x7FFF)
+== muls-flags | test_coverage_gaps.multiply_at_the_operand_boundaries | src/alu.rs
+-(sign_extend_16(self.r[dn]) * sign_extend_16(source)) as u32;
+-        self.flags_logic(product, 4);
++(sign_extend_16(self.r[dn]) * sign_extend_16(source)) as u32;
++        self.flags_logic(product, 2);
+== mulu-ffff | test_coverage_gaps.multiply_at_the_operand_boundaries | src/alu.rs
+-let product = (self.r[dn] & 0xFFFF) * source;
++let product = (self.r[dn] & 0xFFFF).min(0xFFFE) * source;
+== dbcc-expiry | test_coverage_gaps.dbcc_falls_through_when_the_count_expires | src/control.rs
+-if count != 0xFFFF {
++if count != 0 {
+== dbcc-expired-clocks | test_coverage_gaps.dbcc_falls_through_when_the_count_expires | src/control.rs
+-self.extension()?; // expired
++self.extension()?;
++            self.cycles -= 4; // expired
+== movem-a7-dropped | test_coverage_gaps.movem_with_an_empty_and_a_full_register_list | src/loads.rs
+-for index in 0..16 {
+-            if mask & (1 << index) != 0 {
+-                if size == 4 {
+-                    self.write_long
++for index in 0..15 {
++            if mask & (1 << index) != 0 {
++                if size == 4 {
++                    self.write_long
+== movem-empty | test_coverage_gaps.movem_with_an_empty_and_a_full_register_list | src/loads.rs
+-let mask = self.extension()?;
++let mask = self.extension()?;
++        self.cycles += 4 * u32::from(mask == 0);
+== trace-clocks | test_coverage_gaps.the_trace_exception_is_taken_after_the_instruction | src/cpu.rs
+-self.exception(VECTOR_TRACE, pc, 4, None, false)
++self.exception(VECTOR_TRACE, pc, 6, None, false)
+== trace-needs-t-after | test_coverage_gaps.a_traced_trap_takes_the_trap_then_the_trace | src/cpu.rs
+-traced && !self.untraced {
++traced && self.sr & T != 0 && !self.untraced {
+== untraced-lost | test_coverage_gaps.no_trace_follows_an_instruction_that_was_not_executed | src/system.rs
+-self.untraced = true;
++self.untraced = false;
+== in-bit-group2 | test_coverage_gaps.an_address_error_inside_exception_processing_sets_i_slash_n | src/core.rs
+-self.processing_exception = !by_instruction;
++self.processing_exception = true;
+== in-bit-group1 | test_coverage_gaps.an_address_error_inside_exception_processing_sets_i_slash_n | src/core.rs
+-self.processing_exception = !by_instruction;
++self.processing_exception = false;
+== double-fault | test_coverage_gaps.a_fault_while_taking_an_address_error_halts_the_processor | src/core.rs
+-            self.halted = true;
+-            self.ipl_clock = -1; // a prefetch
++            self.ipl_clock = -1; // a prefetch
+== berr-ext-space | test_coverage_gaps.a_bus_error_on_a_queue_refill (extension word) | src/core.rs
+-let value = u32::from(self.irc);
+-        let address = self.pc;
+-        self.cycles += 4;
+-        match self.bus_read_program(address) {
+-            Ok(word) => self.irc = word as u16,
+-            Err(BusError) => return Err(self.fault(VECTOR_BUS_ERROR, address, false, true)),
++let value = u32::from(self.irc);
++        let address = self.pc;
++        self.cycles += 4;
++        match self.bus_read_program(address) {
++            Ok(word) => self.irc = word as u16,
++            Err(BusError) => return Err(self.fault(VECTOR_BUS_ERROR, address, false, false)),
+== berr-byte-read | test_coverage_gaps.a_bus_error_takes_vector_two (byte data read) | src/core.rs
+-match self.bus.read_byte(address & MASK24, cycle) {
+-            Ok(value) => Ok(u32::from(value)),
+-            Err(BusError) => Err(self.fault(VECTOR_BUS_ERROR, address, false, false)),
++match self.bus.read_byte(address & MASK24, cycle) {
++            Ok(value) => Ok(u32::from(value)),
++            Err(BusError) => Err(self.fault(VECTOR_BUS_ERROR, address & !1, false, false)),
+== berr-word-write | test_coverage_gaps.a_bus_error_takes_vector_two (word data write) | src/core.rs
+-match self.bus.write_word(address & MASK24, value as u16, cycle) {
+-            Ok(()) => Ok(()),
+-            Err(BusError) => Err(self.fault(VECTOR_BUS_ERROR, address, true, false)),
++match self.bus.write_word(address & MASK24, value as u16, cycle) {
++            Ok(()) => Ok(()),
++            Err(BusError) => Err(self.fault(VECTOR_BUS_ERROR, address, false, false)),
+== berr-byte-write | test_coverage_gaps.a_bus_error_takes_vector_two (byte data write) | src/core.rs
+-match self.bus.write_byte(address & MASK24, value as u8, cycle) {
+-            Ok(()) => Ok(()),
+-            Err(BusError) => Err(self.fault(VECTOR_BUS_ERROR, address, true, false)),
++match self.bus.write_byte(address & MASK24, value as u8, cycle) {
++            Ok(()) => Ok(()),
++            Err(BusError) => Err(self.fault(VECTOR_ADDRESS_ERROR, address, true, false)),
+== berr-pc-byte | test_coverage_gaps.a_bus_error_takes_vector_two (PC-relative byte read) | src/core.rs
+-return match self.bus.read_byte(address & MASK24, cycle) {
+-                Ok(value) => Ok(u32::from(value)),
+-                Err(BusError) => Err(self.fault(VECTOR_BUS_ERROR, address, false, true)),
++return match self.bus.read_byte(address & MASK24, cycle) {
++                Ok(value) => Ok(u32::from(value)),
++                Err(BusError) => Err(self.fault(VECTOR_BUS_ERROR, address, false, false)),
+== move-long-z | test_coverage_gaps.move_long_with_a_zero_low_word_is_not_zero | src/flags.rs
+-if value & 0xFFFF_0000 != 0 {
+-            ccr &= !Z;
++if value & 0x7FFF_0000 != 0 && value & 0xFFFF != 0 {
++            ccr &= !Z;
+== tas-hook-value | test_coverage_gaps.the_host_contract_edges | src/alu.rs
+-(value | 0x80) as u8, cycle)
++value as u8, cycle)
+== ipl-eight | test_coverage_gaps.the_host_contract_edges | src/cpu.rs
+-assert!(level <= 7,
++assert!(level <= 8,
+== reset-keeps-t | test_coverage_gaps.reset_loads_the_stack_pointer_and_program_counter | src/cpu.rs
+-self.set_sr_internal((self.sr | S | IPL_MASK) & !T);
++self.set_sr_internal(self.sr | S | IPL_MASK);
+== reset-mask | test_coverage_gaps.reset_loads_the_stack_pointer_and_program_counter | src/cpu.rs
+-self.set_sr_internal((self.sr | S | IPL_MASK) & !T);
++self.set_sr_internal((self.sr | S) & !T);
+== set-usp | test_coverage_gaps.the_stack_pointers_can_be_read_and_written_in_either_mode | src/core.rs
+-    pub fn set_usp(&mut self, value: u32) {
+-        if self.sr & S != 0 {
++    pub fn set_usp(&mut self, value: u32) {
++        if self.sr & S == 0 {
+== set-ssp | test_coverage_gaps.the_stack_pointers_can_be_read_and_written_in_either_mode | src/core.rs
+-    pub fn set_ssp(&mut self, value: u32) {
+-        if self.sr & S != 0 {
++    pub fn set_ssp(&mut self, value: u32) {
++        if self.sr & S == 0 {
+== chk-zero-traps | test_coverage_gaps.chk_with_a_zero_register_does_not_trap | src/system.rs
+-} else if value < 0 {
+-            let idle
++} else if value <= 0 {
++            let idle
+== reset-hook | test_coverage_gaps.the_reset_instruction_calls_the_host_hook | src/system.rs
+-        self.bus.reset_devices();
+== add-carry | test_coverage_gaps.add_sub_and_cmp_at_every_pair_of_boundary_operands | src/flags.rs
+-pub(crate) fn flags_add(&mut self, destination: i64, source: i64, result: i64, size: usize) {
+-        let msb = i64::from(MSB[size]);
+-        let mask = i64::from(MASK[size]);
++pub(crate) fn flags_add(&mut self, destination: i64, source: i64, result: i64, size: usize) {
++        let msb = i64::from(MSB[size]);
++        let mask = i64::from(MASK[size]) + 1;
+== cmp-borrow | test_coverage_gaps.add_sub_and_cmp_at_every_pair_of_boundary_operands | src/flags.rs
+-        if result < 0 {
+-            ccr |= C;
++        if result < -1 {
++            ccr |= C;
+== addx-sticky-z | test_coverage_gaps.addx_subx_and_negx_at_the_boundaries | src/flags.rs
+-let mut ccr = self.sr & (0xFF00 | Z);
+-        if result & msb != 0 {
+-            ccr |= N;
+-        }
+-        if result & mask != 0 {
+-            ccr &= !Z;
+-        }
+-        if (source ^ result)
++let mut ccr = (self.sr & 0xFF00) | Z;
++        if result & msb != 0 {
++            ccr |= N;
++        }
++        if result & mask != 0 {
++            ccr &= !Z;
++        }
++        if (source ^ result)
+== move-a7-byte | test_coverage_gaps.the_words_no_renaming_reaches_match_the_manual | src/loads.rs
+-let address = self.r[8 + register].wrapping_sub(self.step_size(register, size));
++let address = self.r[8 + register].wrapping_sub(size as u32);
+== odd-reset | test_coverage_gaps.an_odd_reset_vector_is_a_double_bus_fault_that_halts | src/cpu.rs
+-            self.halted = true;
+-            self.ipl_clock = -1;
++            self.ipl_clock = -1;
+== reset-forty | test_interrupts.the_reset_exception_takes_40_clocks | src/cpu.rs
+-self.cycles += 14;
++self.cycles += 12;
+== reset-ssp-late | test_interrupts.the_reset_exception (clock of each vector read) | src/cpu.rs
+-        self.cycles += 14;
+-        let sequence = (|| {
+-            let high = self.read_program_word(0)?;
++        self.cycles += 12;
++        let sequence = (|| {
++            let high = self.read_program_word(0)?;
++            self.cycles += 2;
+== reset-clock | test_interrupts.the_reset_exception (cpu.clock == 40) | src/cpu.rs
+-            self.ipl_clock = -1;
+-        }
+-        self.clock += u64::from(self.cycles);
++            self.ipl_clock = -1;
++        }
+== mask-not-raised | test_interrupts.level_above_the_mask_is_taken_at_the_next_boundary | src/cpu.rs
+-| (u16::from(level) << 8));
++| (saved & IPL_MASK));
+== level-at-mask | test_interrupts.level_at_or_below_the_mask_is_held | src/cpu.rs
+-&& (u16::from(level) > (self.sr >> 8) & 7
++&& (u16::from(level) >= (self.sr >> 8) & 7
+== frame-order | test_interrupts.the_frame_is_written_pc_low_then_sr_then_pc_high | src/cpu.rs
+-        self.write_word(sp, u32::from(saved))?;
+-        self.write_word(sp.wrapping_add(2), pc >> 16)?;
++        self.write_word(sp.wrapping_add(2), pc >> 16)?;
++        self.write_word(sp, u32::from(saved))?;
+== nmi-edge-kept | test_interrupts.level_seven_is_edge_triggered_and_ignores_the_mask | src/cpu.rs
+-        if level == 7 {
+-            self.nmi_edge = false;
+-        }
+== ack-300 | test_interrupts.acknowledge_answers_a_vector_spurious_or_uninitialized | src/cpu.rs
+-} else if (0..=255).contains(&answer) {
++} else if (0..=300).contains(&answer) {
+== ack-spurious | test_interrupts.acknowledge_answers_a_vector_spurious_or_uninitialized | src/cpu.rs
+-            VECTOR_SPURIOUS
++            VECTOR_UNINITIALIZED
+== ack-level | test_interrupts.the_acknowledge_callback_gets_the_level | src/cpu.rs
+-self.bus.acknowledge(level, cycle)
++self.bus.acknowledge(level ^ 1, cycle)
+== ack-fc | (Rust only) Cycle::fc of an acknowledge | src/cpu.rs
+-fc: FC_CPU_SPACE,
++fc: 5,
+== ack-credit | (Rust only) Bus::acknowledge_clock_credit | src/cpu.rs
+-        self.clock += self.bus.acknowledge_clock_credit();
+== cycle-irc | (Rust only) Cycle::irc | src/core.rs
+-            step_clocks: self.cycles,
+-            irc: self.irc,
++            step_clocks: self.cycles,
++            irc: self.ir,
+== trace-after-interrupt | test_interrupts.trace_is_taken_before_a_pending_interrupt | src/cpu.rs
+-let outcome = if self.trace_pending {
++let outcome = if self.trace_pending && level == 0 {
+== interrupt-keeps-t | test_interrupts.an_interrupt_is_not_traced | src/cpu.rs
+-((saved | S) & !T & !IPL_MASK)
++((saved | S) & !IPL_MASK)
+== stop-idle | test_interrupts.stop_waits_for_an_interrupt_above_the_new_mask | src/cpu.rs
+-        } else if self.stopped {
+-            self.cycles = 4;
++        } else if self.stopped {
++            self.cycles = 2;
+== stop-return | test_interrupts.stop_waits_for_an_interrupt (return address) | src/cpu.rs
+-        if self.stopped {
+-            self.pc
++        if self.stopped {
++            self.pc.wrapping_sub(2)
+== stop-user | test_interrupts.stop_in_user_mode_is_a_privilege_violation | src/system.rs
+-    pub(crate) fn op_stop(&mut self, _opcode: u16) -> Step {
+-        if self.sr & S == 0 {
++    pub(crate) fn op_stop(&mut self, _opcode: u16) -> Step {
++        if self.sr & S == 0xFFFF {
+== traced-stop | test_interrupts.a_traced_stop_takes_the_trace_exception | src/cpu.rs
+-            if entered.is_ok() {
+-                self.stopped = false;
+-            }
+== e-clock | test_interrupts.autovector_wait_follows_the_e_clock_phase | src/cpu.rs
+-if phase < 7 {
++if phase < 8 {
+== quick-an-wrap | test_mutation_survivors.addq_and_subq_to_an_address_register_wrap_at_32_bits | src/alu.rs
+-self.r[an].wrapping_sub(data)
++self.r[an].saturating_sub(data)
+== divu-zero-by-zero | test_mutation_survivors.divide_by_zero_traps_whatever_the_dividend | src/alu.rs
+-        if source == 0 {
+-            return self.divide_by_zero(false, dividend);
++        if source == 0 && dividend != 0 {
++            return self.divide_by_zero(false, dividend);
+== divzero-clocks | test_mutation_survivors.exception_clocks_the_gate_never_measures | src/system.rs
+-self.pc.wrapping_sub(2), 8, None, true)
+-    }
+-
+-    /// CHK
++self.pc.wrapping_sub(2), 4, None, true)
++    }
++
++    /// CHK
+== nmi-rearmed | test_mutation_survivors.level_seven_held_and_reasserted_is_taken_once | src/cpu.rs
+-if level == 7 && self.ipl != 7 {
++if level == 7 {
+== ack-phase | test_mutation_survivors.autovector_clocks_at_each_e_clock_phase | src/cpu.rs
+-        self.last_acknowledge_phase = phase;
+== divs-zero-flags | test_referee_evidence.divide_by_zero_flags | src/system.rs
+-        if signed {
+-            ccr |= Z;
++        if signed {
++            ccr |= N;
+== divu-zero-flags | test_referee_evidence.divide_by_zero_flags | src/system.rs
+-if dividend & 0xFFFF_0000 == 0 {
++if dividend == 0 {
+== chk-z | test_referee_evidence.chk_flags_when_the_register_is_zero | src/system.rs
+-        if value == 0 {
+-            ccr |= Z;
+-        }
+== illegal-pc | test_referee_evidence.an_illegal_word_stacks_its_own_address | src/system.rs
+-self.exception(vector, self.pc.wrapping_sub(4), 4, None, false)?;
++self.exception(vector, self.pc.wrapping_sub(2), 4, None, false)?;
+== berr-frame-pc | test_referee_evidence.a_data_read_bus_error_frame | src/ea.rs
+-            PREDEC => {
+-                self.cycles += 2;
+-                self.commit_pc();
++            PREDEC => {
++                self.cycles += 2;
+== berr-prefetch-ir | test_referee_evidence.a_prefetch_bus_error_frame | src/core.rs
+-        self.ir = self.irc;
+-        self.opcode = self.irc;
+-        self.ipl_clock = self.cycles as i32;
+-        self.cycles += 4;
+-        match self.bus_read_program(address) {
+-            Ok(word) => self.irc = word as u16,
+-            Err(BusError) => return Err(self.fault(VECTOR_BUS_ERROR, address, false, true)),
+-        }
++        self.ir = self.irc;
++        self.ipl_clock = self.cycles as i32;
++        self.cycles += 4;
++        match self.bus_read_program(address) {
++            Ok(word) => self.irc = word as u16,
++            Err(BusError) => return Err(self.fault(VECTOR_BUS_ERROR, address, false, true)),
++        }
++        self.opcode = self.ir;
+== trapv-ir | test_referee_evidence.trapv_with_an_odd_vector_stacks_trapv_as_the_ir | src/system.rs
+-        self.opcode = opcode;
++        let _ = opcode;
+== tas-berr | test_referee_evidence.a_bus_error_on_the_write_half_of_tas_is_a_bus_error | src/alu.rs
+-return Err(self.fault(VECTOR_BUS_ERROR, address, true, false));
++return Err(self.fault(VECTOR_BUS_ERROR, address, false, false));
+== capture-ipl | test_public_api.capture_and_restore_cover_every_field | src/cpu.rs
+-            ipl: self.ipl,
++            ipl: 0,
+== capture-nmi_edge | test_public_api.capture_and_restore_cover_every_field | src/cpu.rs
+-            nmi_edge: self.nmi_edge,
++            nmi_edge: false,
+== capture-trace_pending | test_public_api.capture_and_restore_cover_every_field | src/cpu.rs
+-            trace_pending: self.trace_pending,
++            trace_pending: false,
+== capture-stopped | test_public_api.capture_and_restore_cover_every_field | src/cpu.rs
+-            stopped: self.stopped,
++            stopped: false,
+== capture-halted | test_public_api.capture_and_restore_cover_every_field | src/cpu.rs
+-            halted: self.halted,
++            halted: false,
+== capture-clock | test_public_api.capture_and_restore_cover_every_field | src/cpu.rs
+-            clock: self.clock,
++            clock: 0,
+== restore-sp | test_public_api.restore_puts_each_stack_pointer_in_its_place | src/cpu.rs
+-            self.r[15] = state.usp;
+-            self.other_sp = state.ssp;
++            self.r[15] = state.ssp;
++            self.other_sp = state.usp;
+== set-pc-odd | test_public_api.set_pc_refuses_an_odd_address | src/cpu.rs
+-        if address & 1 != 0 {
+-            return Err(StartError::OddAddress);
+-        }
+== set-pc-stopped | cpu.py set_pc (leaves STOP) | src/cpu.rs
+-        self.stopped = false;
+-        Ok(())
+-    }
+-
+-    // -- external
++        Ok(())
++    }
++
++    // -- external
+== step-clocks-halted | test_step_clocks.a_halted_step_reports_its_four_clocks | src/cpu.rs
+-        if self.halted {
+-            self.cycles = 4;
++        if self.halted {
++            self.cycles = 0;
+== validate-sr | test_public_api.cpu_state_rejects_values_outside_its_contract | src/state.rs
+-self.sr & !0xA71F
++self.sr & !0xE71F
+== validate-pc | test_public_api.cpu_state_rejects_values_outside_its_contract | src/state.rs
+-if self.pc & 1 != 0 {
++if self.pc & 1 != 0 && self.pc > 0xFFFF {
+== state-a7 | test_public_api.cpu_state_is_immutable (a7) | src/state.rs
+-if self.sr & 0x2000 != 0 {
++if self.sr & 0x2000 == 0 {
+== map-chk | test_dispatch.defined_word_count_matches_the_opcode_map | src/dispatch.rs
+-Op::chk, Ea(DATA)
++Op::chk, Ea(ALL)
+== map-movea-byte | test_dispatch.known_words | src/dispatch.rs
+-            table[usize::from(opcode)] = found
++            table[usize::from(opcode)] = if opcode == 0x107C { Some(Op::movea) } else { found }
+== exg-an | test_register_renaming.every_defined_word_behaves | src/loads.rs
+-0x09 => (8 + rx, 8 + ry),
++0x09 => (8 + rx, 8 + (ry & 6) + (ry & usize::from(rx != 5))),
+== host-berr-read | test_conformance.a_bus_error_range_faults_reads_and_writes | src/conformance.rs
+-    fn read_word(&mut self, address: u32, _cycle: Cycle) -> Result<u16, BusError> {
+-        if inside(&self.bus_error, address) {
++    fn read_word(&mut self, address: u32, _cycle: Cycle) -> Result<u16, BusError> {
++        if false {
+== host-berr-write-noted | test_conformance.a_write_that_raises_a_bus_error_is_recorded | src/conformance.rs
+-        self.note(true, address, u32::from(value), 2);
+-        if inside(&self.bus_error, address) {
+-            return Err(BusError);
+-        }
++        if inside(&self.bus_error, address) {
++            return Err(BusError);
++        }
++        self.note(true, address, u32::from(value), 2);
+== host-tas-drop-berr | test_conformance.the_tas_write_under_each_mode | src/conformance.rs
+-        // The Genesis drops it: it never reaches the bus, so nothing is recorded.
+-        if inside(&self.bus_error, address) {
++        if inside(&self.devices, address) {
+== host-replay-end | test_conformance.replay_windows_take_reads_from_the_stream | src/conformance.rs
+-.unwrap_or(0xFFFF);
++.unwrap_or(0);
+== host-replay-write | test_conformance.replay_windows (writes dropped) | src/conformance.rs
+-        if !inside(&self.devices, address) {
+-            let [high, low]
++        if self.next_read < 9 {
++            let [high, low]
+== run-idle-event | test_conformance.an_idle_run_continues_while_an_event_remains | src/conformance.rs
+-            && events.peek().is_none()
+== run-on-idle | test_conformance.stop_rules | src/conformance.rs
+-        if manifest.on_idle
+-            && matches!
++        if (manifest.on_idle || steps > 3)
++            && matches!
+== run-at-pc | test_conformance.stop_rules | src/conformance.rs
+-if manifest.at_pc.contains(&before.pc) {
++if manifest.at_pc.contains(&(before.pc + 2)) {
+== run-reset-event | test_conformance.a_reset_event_restarts_without_a_record | src/conformance.rs
+-                EventKind::Reset => {
+-                    cpu.reset();
++                EventKind::Reset => {
+== start-reset | test_conformance.reset_reads_the_vectors_and_spends_its_clocks | src/conformance.rs
+-        Start::Reset => {
+-            cpu.reset();
++        Start::Reset => {
++            cpu.reset();
++            cpu.clock = 0;
+== queue-fill | test_conformance.the_queue_is_filled_from_memory | src/conformance.rs
+-        fill_queue: !has_ir,
++        fill_queue: true,
+== file-offset | test_conformance.file_segments_resolve_beside_the_manifest | src/conformance.rs
+-data[offset..offset + length].to_vec()
++data[0..length].to_vec()
+== manifest-order | test_conformance.malformed_manifests_are_refused (events order) | src/conformance.rs
+-.any(|pair| pair[0].at_step > pair[1].at_step)
++.any(|pair| pair[0].at_step > pair[1].at_step + 9)
+== manifest-unknown | test_conformance.malformed_manifests_are_refused (unknown key) | src/conformance.rs
+-if unknown.is_empty() && missing.is_empty() {
++if missing.is_empty() {
+== manifest-ir-alone | test_conformance.malformed_manifests_are_refused (ir without irc) | src/conformance.rs
+-if has_ir != initial.contains_key("irc") {
++if has_ir && initial.is_empty() {
+== trace-version | test_trace_comparison.persisted_schema_rejects (version) | src/trace.rs
+-if object["version"].as_u64() != Some(TRACE_SCHEMA_VERSION) {
++if object["version"].as_u64().is_none() {
+== trace-one-instruction | test_trace_comparison.persisted_schema_rejects (exactly one instruction) | src/trace.rs
+-            if data.len() < 2
+-                || data.len() != 2 *
++            if data.len() < 2
++                || data.len() > 2 *
+== trace-access-kind | test_trace_comparison.persisted_schema_rejects / round trip (accesses) | src/trace.rs
+-                    Some("w") => true,
++                    Some("w") => false,
+== compare-both | test_trace_comparison.accesses_are_compared_only_when_both_records_carry_them | src/trace.rs
+-        push("accesses".into(), format!("{a:?}"), format!("{b:?}"));
++        let _ = (a, b);
+== compare-field | test_trace_comparison.every_cpu_state_field_participates_in_the_comparison | src/trace.rs
+-("clock", state.clock.to_string()),
++("clock", String::new()),
+== parse-blank | test_trace_comparison.read_trace_reports_the_malformed_line (blank line) | src/trace.rs
+-        return Ok(None);
++        return Err("blank".into());
+== words-link | test_disasm lengths (instruction_words) | src/trace.rs
+-Op::movep | Op::link | Op::stop | Op::dbcc => 1,
++Op::movep | Op::stop | Op::dbcc => 1,
+== bcd-v | test_bcd (rung 4) | src/bcd.rs
+-if uncorrected & 0x80 != 0 && result & 0x80 == 0 {
++if uncorrected & 0x80 == 0 && result & 0x80 == 0 {

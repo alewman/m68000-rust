@@ -99,7 +99,8 @@ All seven were last run on 2026-12-25 at commit `b3783d7`, which added `ipl_samp
 pass; `src/` has not changed since. Rungs 1, 4, 5 and 7 and `cargo test` were rerun on 2026-12-29.
 `scripts/seeded_faults.py` breaks the `ipl_sample_clock` rule in nine places, one at a time, and
 `tests/ipl_sample.rs` catches all nine. Two other faults, put in by hand (2026-10-02), each made
-rung 2 fail and one of them rung 6 as well. No fault was tried against rungs 1, 3, 4, 5 and 7.
+rung 2 fail and one of them rung 6 as well. `scripts/seeded_faults.py --rules` breaks one rule of
+the reference's tests at a time, 118 in all (`scripts/rule_faults.txt`); `cargo test` catches them all.
 [docs/status.md](docs/status.md) has every
 command, count, commit and date; [docs/validation.md](docs/validation.md) the pinned versions.
 
@@ -108,7 +109,7 @@ reference needs Python 3.11 or newer with its `venv` module (on Debian and Ubunt
 its own).
 
 ```console
-cargo test --release                                   # 11 tests, seconds, needs nothing else
+cargo test --release                                   # 48 tests, seconds, needs nothing else
 scripts/fetch_test_vectors.sh && scripts/rung2.sh      # SingleStepTests/m68000 at its pin, then rung 2
 scripts/rung4.sh                                       # the BCD tables
 scripts/fetch_m68000python.sh && scripts/rung1.sh && scripts/rung5.sh && scripts/rung7.sh   # the reference at its pin

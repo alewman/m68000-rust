@@ -21,6 +21,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --release --all-targets -- -D warnings
       - run: cargo test --release
+      - run: python3 scripts/test_scripts.py
 
   rung2:
     name: "rung 2: SingleStepTests/m68000 317,500 cases"

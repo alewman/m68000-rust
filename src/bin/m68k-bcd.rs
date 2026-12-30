@@ -183,7 +183,18 @@ fn main() -> ExitCode {
     let table = core_table();
     assert_eq!(table.len(), 1_050_624);
     if let Some(path) = std::env::args().nth(1) {
-        let expected = std::fs::read(&path).expect("readable table");
+        let expected = match std::fs::read(&path) {
+            Ok(expected) if expected.len() == table.len() => expected,
+            Ok(expected) => {
+                let (got, want) = (expected.len(), table.len());
+                eprintln!("m68k-bcd: NOT RUN: {path} has {got} bytes, a table has {want}");
+                return ExitCode::from(2);
+            }
+            Err(e) => {
+                eprintln!("m68k-bcd: NOT RUN: {path}: {e}");
+                return ExitCode::from(2);
+            }
+        };
         for (index, (got, want)) in table.iter().zip(&expected).enumerate() {
             if got != want {
                 println!("{}: {got:#04x} != {want:#04x}", describe(index));

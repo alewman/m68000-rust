@@ -8,6 +8,7 @@ ipl_sample`` is run there, and the fault is **caught** when a test fails. The wo
 never written to. Stdlib only.
 
     python3 scripts/seeded_faults.py [--only NAME ...] [--list]
+    python3 scripts/seeded_faults.py --rules       # scripts/rule_faults.txt, by all of cargo test
     python3 scripts/seeded_faults.py --self-test   # the runner itself: a comment must survive
 
 The control comes first: the unchanged copy must pass, or nothing is judged (exit code 2, with
@@ -34,6 +35,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "external/faults"
 TABLE = "tests/data/ipl_sampling.tsv"  # what the tests read
+RULES = ROOT / "scripts/rule_faults.txt"  # its head says how a fault is written there
 LIMIT_S = 600  # for the build, and again for the tests; the control's take seconds
 
 #: (name, file, the text, its replacement). Each text occurs exactly once.
@@ -83,6 +85,15 @@ def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
+def rule_faults() -> list[tuple[str, str, str, str]]:
+    faults = []
+    for part in RULES.read_text(encoding="utf-8").split("\n== ")[1:]:
+        head, *lines = part.rstrip("\n").split("\n")
+        name, _, path = head.split(" | ")
+        faults.append((name, path, *("\n".join(x[1:] for x in lines if x[0] == sign) for sign in "-+")))
+    return faults
+
+
 def cargo_env() -> dict[str, str]:
     return dict(os.environ, PATH=f"{Path.home()}/.cargo/bin:" + os.environ["PATH"],
                 CARGO_TARGET_DIR=str(WORK / "target"))  # fmt: skip
@@ -101,14 +112,14 @@ def run(command: list[str], work: Path, limit: float) -> tuple[int | None, str]:
         return None, said
 
 
-def judge(path: str, old: str, new: str, limit: float) -> tuple[str, str]:
+def judge(path: str, old: str, new: str, limit: float, tests: list[str]) -> tuple[str, str]:
     """(the verdict on a fresh copy with ``old`` replaced, none for the control; why)."""
     work = WORK / "work"
     if work.exists():
         shutil.rmtree(work)  # our own scratch copy under external/
     shutil.copytree(ROOT / "src", work / "src", copy_function=shutil.copy)
     shutil.copytree(ROOT / "tests", work / "tests", copy_function=shutil.copy)
-    for extra in ("Cargo.toml", "Cargo.lock", "build.rs"):
+    for extra in ("Cargo.toml", "Cargo.lock", "build.rs", "README.md"):
         if (ROOT / extra).exists():
             shutil.copy(ROOT / extra, work / extra)
     if old:
@@ -116,7 +127,7 @@ def judge(path: str, old: str, new: str, limit: float) -> tuple[str, str]:
         if source.count(old) != 1:
             return "ERROR", f"its text is in {path} {source.count(old)} times"
         (work / path).write_text(source.replace(old, new), encoding="utf-8")
-    test = ["cargo", "test", "--release", "-q", "--test", "ipl_sample"]
+    test = ["cargo", "test", "--release", "-q", *tests]
     code, said = run([*test, "--no-run"], work, LIMIT_S)
     if code != 0:
         return ("NOT JUDGED", f"not built in {LIMIT_S} s") if code is None else ("BREAKS", said.strip()[-600:])
@@ -137,9 +148,12 @@ def main() -> int:
     parser.add_argument("--only", action="append", default=[])
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--limit", type=float, default=LIMIT_S, help="seconds for the tests")
+    parser.add_argument("--rules", action="store_true", help="the faults of scripts/rule_faults.txt")
     parser.add_argument("--self-test", action="store_true", help="judge the runner, not the tests")
     args = parser.parse_args()
-    chosen = [f for f in FAULTS if not args.only or slug(f[0]) in args.only]
+    tests = [] if args.rules else ["--test", "ipl_sample"]
+    judges = "all of cargo test" if args.rules else "tests/ipl_sample.rs"
+    chosen = [f for f in (rule_faults() if args.rules else FAULTS) if not args.only or slug(f[0]) in args.only]
     if args.self_test:
         chosen = [fault for _, fault in SELF_TEST]
     if args.list:
@@ -152,18 +166,18 @@ def main() -> int:
     if not (ROOT / TABLE).is_file():
         print(f"tests/ipl_sample.rs NOT RUN: no {TABLE}; nothing is judged")
         return 2
-    verdict, why = judge("", "", "", args.limit)
+    verdict, why = judge("", "", "", args.limit, tests)
     if verdict != "SURVIVED":
         print(f"control FAILED, nothing is judged: {verdict} {why}")
         return 2
-    print("control: the unchanged copy passes tests/ipl_sample.rs", flush=True)
+    print(f"control: the unchanged copy passes {judges}", flush=True)
     verdicts = {}
     for name, path, old, new in chosen:
         started = time.perf_counter()
-        verdicts[name], why = judge(path, old, new, args.limit)
+        verdicts[name], why = judge(path, old, new, args.limit, tests)
         seconds = time.perf_counter() - started
         print(f"{name:62} {verdicts[name]} ({why + '; ' if why else ''}{seconds:.1f} s)", flush=True)
-    print("the judge that ran: tests/ipl_sample.rs (cargo test); the rungs judge no fault here")
+    print(f"the judge that ran: {judges}; the rungs judge no fault here")
     if args.self_test:
         wrong = [f"{name}: {verdicts[name]}, not {want}" for want, (name, *_) in SELF_TEST if verdicts[name] != want]
         print("self-test: " + ("; ".join(wrong) or f"{len(SELF_TEST)} of {len(SELF_TEST)} as they must be"))

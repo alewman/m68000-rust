@@ -13,10 +13,13 @@ if [ $# = 0 ]; then
     exit 2
 fi
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+. "$ROOT/scripts/not_run.sh"
 MANIFEST=$1
 REFERENCE=${2:-"$ROOT/external/m68000-python"}
 PYTHON=${3:-"$REFERENCE/.venv-pypy/bin/pypy3"}  # no script here makes it: PyPy's own venv, if any
 [ $# -ge 3 ] || [ -x "$PYTHON" ] || PYTHON="$REFERENCE/.venv/bin/python"
+need_reference "$REFERENCE" "$PYTHON"
+[ -s "$MANIFEST" ] || not_run "no manifest $MANIFEST"
 cargo build --release -q --manifest-path "$ROOT/Cargo.toml"
 "$ROOT/target/release/m68k-trace" "$MANIFEST" \
     | PYTHONPATH="$REFERENCE/src" "$PYTHON" -m m68000_python.conformance diff "$MANIFEST" -

@@ -26,6 +26,8 @@ checked here. No GPL source was opened.
 | `tests/data/instruction-words.bin` | generated from m68000-python's disassembler at `38dbd0f` | clean |
 | `tests/data/ipl_sampling.tsv` | m68000-python's `validation/ipl_sampling.tsv` (own) | clean |
 | `scripts/seeded_faults.py`, `src/bin/m68k-ipl.rs`, `scripts/rung7.sh` | own (2026-12-25) | clean |
+| `scripts/reference_sweep.py`, `tests/reference_sweep.rs`, `tests/data/sweep.tsv`, `scripts/not_run.sh`, `scripts/test_scripts.py`, `scripts/rule_faults.txt`, `tests/json_text.rs`, `tests/runners.rs` | own (2026-12-30); the sums are what m68000-python `de16351` computes | clean |
+| `tests/manual_rules.rs`, `tests/conformance_kit.rs` | carried from m68000-python's tests (`de16351`, MIT, ours), with their sources | clean |
 | SPDX headers | `// SPDX-License-Identifier: MIT` on every `src/` and `tests/` file (2026-11-19) | clean |
 
 Counts: clean 4 (own additions) + inherited (after wave 2: no rewrite, no unclear; cite: Musashi in `bcd.rs`, MAME `m68000.cpp` in `cpu.rs`).

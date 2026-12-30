@@ -88,3 +88,7 @@ contract"), in Rust form:
   `src/trace.rs` and `src/conformance.rs` are this crate's side of the reference's trace format
   and conformance host; `src/bin/` holds the programs listed above.
 - **One more program** (2026-12-25): `m68k-ipl` prints every opcode's `ipl_sample_clock` (rung 7).
+- **The reference's rules in `cargo test`** (2026-12-30): `tests/manual_rules.rs`, `conformance_kit.rs`
+  and `json_text.rs` carry rules of m68000-python's tests; `tests/reference_sweep.rs` runs every first
+  word in six settings against `tests/data/sweep.tsv`, check sums which `scripts/reference_sweep.py`
+  writes from the reference: change the two together, and write the sums again after a repin.
