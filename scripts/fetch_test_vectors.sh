@@ -9,8 +9,11 @@ if [ -e "$DEST/.revision" ] && [ "$(cat "$DEST/.revision")" = "$REVISION" ]; the
     echo "SingleStepTests/m68000 already at $REVISION in $DEST"
     exit 0
 fi
-rm -rf "$DEST"
 mkdir -p "$DEST"
+if [ -n "$(ls -A "$DEST")" ]; then
+    echo "fetch_test_vectors: $DEST is not empty (another revision, or not ours); move it aside first" >&2
+    exit 1
+fi
 git -C "$DEST" init -q
 git -C "$DEST" fetch -q --depth 1 https://github.com/SingleStepTests/m68000.git "$REVISION"
 git -C "$DEST" checkout -q --detach FETCH_HEAD
