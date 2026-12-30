@@ -8,8 +8,10 @@
 # Usage: scripts/rung7.sh [m68000-python checkout] [python]
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+. "$ROOT/scripts/not_run.sh"
 REFERENCE=${1:-"$ROOT/external/m68000-python"}
 PYTHON=${2:-"$REFERENCE/.venv/bin/python"}
+need_reference "$REFERENCE" "$PYTHON"
 cargo build --release -q --manifest-path "$ROOT/Cargo.toml"
 ours=$(mktemp)
 theirs=$(mktemp)
@@ -41,8 +43,14 @@ for count in (0, 5):
         sample = cpu.ipl_sample_clock
         print(f"{opcode:04x} {count} {clocks} {'-' if sample is None else sample}")
 EOF
+# Two silent sides agree: 65,535 opcodes with two list lengths are 131,070 lines.
+lines=$(wc -l < "$ours")
+if [ "$lines" -ne 131070 ]; then
+    echo "rung 7: m68k-ipl printed $lines lines, not 131070" >&2
+    exit 1
+fi
 if cmp -s "$theirs" "$ours"; then
-    echo "rung 7: ipl_sample_clock is the reference's for every opcode ($(wc -l < "$ours") lines)"
+    echo "rung 7: ipl_sample_clock is the reference's for every opcode ($lines lines)"
 else
     echo "rung 7: ipl_sample_clock differs from the reference's" >&2
     diff "$theirs" "$ours" | head -20 >&2 || true
