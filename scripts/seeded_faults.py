@@ -4,13 +4,19 @@
 
 Each fault is one replacement in one source file, made in a temporary copy of ``src/``,
 ``tests/`` and the manifest under ``external/faults/``; ``cargo test --release --test
-ipl_sample`` is run there, and the fault is **caught** when a test fails or hangs. The
-working tree is never written to. Stdlib only.
+ipl_sample`` is run there, and the fault is **caught** when a test fails. The working tree is
+never written to. Stdlib only.
 
     python3 scripts/seeded_faults.py [--only NAME ...] [--list]
+    python3 scripts/seeded_faults.py --self-test   # the runner itself: a comment must survive
 
-Ends with "N of N caught" and exits 1 if a fault survives or if a fault's text is no
-longer in the source exactly once.
+The control comes first: the unchanged copy must pass, or nothing is judged (exit code 2, with
+what cargo said; 2 too when the tests' table is missing, by name). Tests stopped at the time
+limit or killed by a signal have NOT JUDGED the fault. A fault that does not build BREAKS; tests
+that could not run, or a text that is not in the source exactly once, are an ERROR. None is a
+catch.
+
+Ends with "N of N caught" and exits 1 if any fault is not.
 """
 
 from __future__ import annotations
@@ -19,6 +25,7 @@ import argparse
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -26,7 +33,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "external/faults"
-LIMIT_S = 600  # a fault that makes the tests hang is caught
+TABLE = "tests/data/ipl_sampling.tsv"  # what the tests read
+LIMIT_S = 600  # for the build, and again for the tests; the control's take seconds
 
 #: (name, file, the text, its replacement). Each text occurs exactly once.
 FAULTS = [
@@ -60,6 +68,17 @@ FAULTS = [
 ]
 
 
+STEP = "        self.ipl_clock = -1; // until a prefetch sets it; STOP and idle steps have none\n"
+#: What the runner itself must say of four changes (--self-test), in this order: a real fault
+#: first, so a stale build of it would show in the comment's verdict.
+SELF_TEST = [
+    ("caught", FAULTS[0]),
+    ("SURVIVED", ("a comment only", "src/cpu.rs", STEP, STEP.replace("until", "changed: until"))),
+    ("NOT JUDGED", ("the tests killed by a signal", "src/cpu.rs", STEP, STEP + "        std::process::abort();\n")),
+    ("BREAKS", ("does not build", "src/cpu.rs", STEP, STEP + "        let _: u8 = \"\";\n")),
+]
+
+
 def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
@@ -69,47 +88,92 @@ def cargo_env() -> dict[str, str]:
                 CARGO_TARGET_DIR=str(WORK / "target"))  # fmt: skip
 
 
+def run(command: list[str], work: Path, limit: float) -> tuple[int | None, str]:
+    """The exit code, None past the limit, and all it said."""
+    process = subprocess.Popen(["nice", *command], cwd=work, env=cargo_env(), text=True, errors="replace",
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)  # fmt: skip
+    try:
+        said, _ = process.communicate(timeout=limit)
+        return process.returncode, said
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)  # cargo's own children with it
+        said, _ = process.communicate()
+        return None, said
+
+
+def judge(path: str, old: str, new: str, limit: float) -> tuple[str, str]:
+    """(the verdict on a fresh copy with ``old`` replaced, none for the control; why)."""
+    work = WORK / "work"
+    if work.exists():
+        shutil.rmtree(work)  # our own scratch copy under external/
+    shutil.copytree(ROOT / "src", work / "src", copy_function=shutil.copy)
+    shutil.copytree(ROOT / "tests", work / "tests", copy_function=shutil.copy)
+    for extra in ("Cargo.toml", "Cargo.lock", "build.rs"):
+        if (ROOT / extra).exists():
+            shutil.copy(ROOT / extra, work / extra)
+    if old:
+        source = (work / path).read_text(encoding="utf-8")
+        if source.count(old) != 1:
+            return "ERROR", f"its text is in {path} {source.count(old)} times"
+        (work / path).write_text(source.replace(old, new), encoding="utf-8")
+    test = ["cargo", "test", "--release", "-q", "--test", "ipl_sample"]
+    code, said = run([*test, "--no-run"], work, LIMIT_S)
+    if code != 0:
+        return ("NOT JUDGED", f"not built in {LIMIT_S} s") if code is None else ("BREAKS", said.strip()[-600:])
+    code, said = run(test, work, limit)
+    if code is None:
+        return "NOT JUDGED", f"stopped at its time limit, {limit:g} s"
+    if code < 0 or re.search(r"\(signal: \d+", said):
+        return "NOT JUDGED", "killed by a signal"
+    if code == 0 and re.search(r"^test result: ok\. [1-9]\d* passed", said, re.M):
+        return "SURVIVED", ""
+    if code != 0 and re.search(r"^test result: FAILED\. \d+ passed; [1-9]\d* failed", said, re.M):
+        return "caught", ", ".join(re.findall(r"^    (\w+)$", said.rsplit("failures:", 1)[-1], re.M))
+    return "ERROR", "the tests could not run: " + said.strip()[-3000:]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--only", action="append", default=[])
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--limit", type=float, default=LIMIT_S, help="seconds for the tests")
+    parser.add_argument("--self-test", action="store_true", help="judge the runner, not the tests")
     args = parser.parse_args()
     chosen = [f for f in FAULTS if not args.only or slug(f[0]) in args.only]
+    if args.self_test:
+        chosen = [fault for _, fault in SELF_TEST]
     if args.list:
         for name, path, *_ in chosen:
             print(f"{path.rsplit('/', 1)[1]:14s} {name}")
         return 0
-    work = WORK / "work"
-    caught = total = 0
+    if not chosen:
+        print("no such fault")
+        return 2
+    if not (ROOT / TABLE).is_file():
+        print(f"tests/ipl_sample.rs NOT RUN: no {TABLE}; nothing is judged")
+        return 2
+    verdict, why = judge("", "", "", args.limit)
+    if verdict != "SURVIVED":
+        print(f"control FAILED, nothing is judged: {verdict} {why}")
+        return 2
+    print("control: the unchanged copy passes tests/ipl_sample.rs", flush=True)
+    verdicts = {}
     for name, path, old, new in chosen:
-        total += 1
-        if work.exists():
-            shutil.rmtree(work)  # our own scratch copy under external/
-        shutil.copytree(ROOT / "src", work / "src", copy_function=shutil.copy)
-        shutil.copytree(ROOT / "tests", work / "tests", copy_function=shutil.copy)
-        for extra in ("Cargo.toml", "Cargo.lock", "build.rs"):
-            if (ROOT / extra).exists():
-                shutil.copy(ROOT / extra, work / extra)
-        source = (work / path).read_text(encoding="utf-8")
-        if source.count(old) != 1:
-            print(f"{name}: its text is in {path} {source.count(old)} times")
-            continue
-        (work / path).write_text(source.replace(old, new), encoding="utf-8")
         started = time.perf_counter()
-        try:
-            result = subprocess.run(
-                ["nice", "cargo", "test", "--release", "-q", "--test", "ipl_sample"],
-                cwd=work, env=cargo_env(), capture_output=True, text=True, timeout=LIMIT_S)
-            seen = result.returncode != 0
-            text = "failed" if seen else "SURVIVED"
-        except subprocess.TimeoutExpired:
-            seen = True
-            text = f"hangs (over {LIMIT_S} s)"
+        verdicts[name], why = judge(path, old, new, args.limit)
         seconds = time.perf_counter() - started
-        caught += seen
-        print(f"{name:62} {text} ({seconds:.1f} s)", flush=True)
-    print(f"{caught} of {total} caught")
-    return 0 if caught == total else 1
+        print(f"{name:62} {verdicts[name]} ({why + '; ' if why else ''}{seconds:.1f} s)", flush=True)
+    print("the judge that ran: tests/ipl_sample.rs (cargo test); the rungs judge no fault here")
+    if args.self_test:
+        wrong = [f"{name}: {verdicts[name]}, not {want}" for want, (name, *_) in SELF_TEST if verdicts[name] != want]
+        print("self-test: " + ("; ".join(wrong) or f"{len(SELF_TEST)} of {len(SELF_TEST)} as they must be"))
+        return 1 if wrong else 0
+    caught = sum(verdict == "caught" for verdict in verdicts.values())
+    print(f"{caught} of {len(chosen)} caught")
+    for bad in ("SURVIVED", "NOT JUDGED", "BREAKS", "ERROR"):
+        if bad in verdicts.values():
+            print(f"  {bad}: {', '.join(name for name, v in verdicts.items() if v == bad)}")
+    return 0 if caught == len(chosen) else 1
 
 
 if __name__ == "__main__":
