@@ -408,6 +408,10 @@ fn main() -> ExitCode {
         .filter(|path| path.to_string_lossy().ends_with(".json.gz"))
         .collect();
     paths.sort();
+    if paths.is_empty() {
+        eprintln!("m68k-680x0: NOT RUN: no .json.gz file in {directory}");
+        return ExitCode::from(2);
+    }
     // The reference's collections.Counter: counts in first-seen order.
     let mut order: Vec<String> = Vec::new();
     let mut counts: HashMap<String, u64> = HashMap::new();

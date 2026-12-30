@@ -44,10 +44,15 @@ class Scripts(unittest.TestCase):
                               stderr=subprocess.STDOUT, timeout=50)  # fmt: skip
         return done.returncode, done.stdout
 
-    def reference(self) -> Path:
-        """A stand-in checkout."""
+    def reference(self, manifests: int, folder: str = "") -> Path:
+        """A stand-in checkout: `diff` says identical whatever it reads."""
         root = self.root / "reference"
         self.stand_in("reference/src/m68000_python/__init__.py", "")
+        self.stand_in("reference/src/m68000_python/conformance.py",
+                      "import sys; sys.stdin.read(); print('traces are identical')\n")  # fmt: skip
+        for number in range(manifests):
+            self.stand_in(f"reference/examples/conformance/{folder}{number}.json", "{}")
+        self.stand_in("target/release/m68k-trace", "#!/bin/sh\necho '{}'\n")
         self.stand_in("reference/.gitignore", "__pycache__/\n")
         self.commit(root)
         return root
@@ -63,14 +68,41 @@ class Scripts(unittest.TestCase):
     # -- the rungs ---------------------------------------------------------------------
 
     def test_a_rung_without_its_input_is_not_run(self) -> None:
-        for rung in (6, 7):
+        for rung in (1, 2, 5, 6, 7):
             with self.subTest(rung=rung):
                 code, said = self.run_it(f"scripts/rung{rung}.sh")
                 self.assertEqual(code, 2, said)
                 self.assertIn(f"rung{rung}: NOT RUN: ", said)
 
+    def test_a_python_that_cannot_run_the_reference_is_not_run(self) -> None:
+        reference = self.reference(3)
+        code, said = self.run_it("scripts/rung1.sh", reference)  # it has no .venv
+        self.assertEqual(code, 2, said)
+        self.assertIn("NOT RUN", said)
+
+    def test_too_few_manifests_are_not_run(self) -> None:
+        for rung, folder, wanted in ((1, "", 3), (5, "interrupts/", 20)):
+            with self.subTest(rung=rung):
+                reference = self.reference(wanted - 1, folder)
+                code, said = self.run_it(f"scripts/rung{rung}.sh", reference, "python3")
+                self.assertEqual(code, 2, said)
+                self.assertIn(f"{wanted - 1} of the {wanted}", said)
+                reference = self.reference(wanted, folder)
+                code, said = self.run_it(f"scripts/rung{rung}.sh", reference, "python3")
+                self.assertEqual(code, 0, said)
+
+    def test_a_partial_corpus_is_not_run(self) -> None:
+        self.stand_in("target/release/m68k-vectors", "#!/bin/sh\necho 'TOTAL: all passed'\n")
+        for count in range(126):
+            self.stand_in(f"corpus/{count}.json.bin", "")
+        code, said = self.run_it("scripts/rung2.sh", "corpus")
+        self.assertEqual(code, 2, said)
+        self.assertIn("126 of the 127", said)
+        self.stand_in("corpus/126.json.bin", "")
+        self.assertEqual(self.run_it("scripts/rung2.sh", "corpus")[0], 0)
+
     def test_rung_6_says_which_side_failed(self) -> None:
-        reference = self.reference()
+        reference = self.reference(0)
         self.stand_in("corpus/A.json.gz", "")
         self.stand_in("reference/scripts/classify_680x0.py", "raise SystemExit(1)\n")
         self.commit(reference)
@@ -82,7 +114,7 @@ class Scripts(unittest.TestCase):
 
     def test_rung_6_wants_the_whole_set(self) -> None:
         self.stand_in("corpus/A.json.gz", "")
-        reference = self.reference()
+        reference = self.reference(0)
         for total, wanted, reason in (
             ("", 1, "printed no total"),
             ("0 of 0 cases agree", 2, "NOT RUN"),
@@ -100,7 +132,7 @@ class Scripts(unittest.TestCase):
                 self.assertIn(reason, said)
 
     def test_rung_7_wants_every_line(self) -> None:
-        reference = self.reference()
+        reference = self.reference(0)
         for lines, wanted in ((0, 1), (131069, 1), (131070, 0)):
             with self.subTest(lines=lines):  # both sides say the same
                 self.stand_in("lines", "x\n" * lines)
@@ -111,9 +143,10 @@ class Scripts(unittest.TestCase):
 
     def test_a_reference_that_is_not_the_pin_is_not_run(self) -> None:
         self.stand_in("corpus/A.json.gz", "")
-        reference = self.reference()
+        self.reference(20)
+        reference = self.reference(20, "interrupts/")
         own = self.env.pop("M68000_PYTHON_COMMIT")
-        rungs = (["6", "corpus"], ["7"])
+        rungs = (["1"], ["5"], ["6", "corpus"], ["7"])
         commands = [[f"scripts/rung{n}.sh", *rest, reference, "python3"] for n, *rest in rungs]
         for command in commands:
             with self.subTest(command=command):
