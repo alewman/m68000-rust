@@ -4,7 +4,7 @@
 > **Moved from the README on 2026-12-22.** The text below (the opening paragraphs, "Using the
 > core" and "Binaries") is the README's as it stood at commit `fd45f83` (2026-12-02), whole and
 > unchanged, so that the README could become a short top-down page. "Proven equivalent" in it
-> means: the six rungs of [validation.md](validation.md) pass, on the inputs they run.
+> means: the seven rungs of [validation.md](validation.md) pass, on the inputs they run.
 
 A Rust Motorola MC68000 instruction core transcribed from
 [m68000-python](https://github.com/alewman/m68000-python) and proven
@@ -87,3 +87,4 @@ contract"), in Rust form:
   `_control.py`, `_loads.py`, `_shifts.py`, `_system.py`, `_dispatch.py`, `state.py` and `cpu.py`.
   `src/trace.rs` and `src/conformance.rs` are this crate's side of the reference's trace format
   and conformance host; `src/bin/` holds the programs listed above.
+- **One more program** (2026-12-25): `m68k-ipl` prints every opcode's `ipl_sample_clock` (rung 7).

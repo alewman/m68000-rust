@@ -13,7 +13,7 @@ CORPUS=${1:-${SST_680X0:+$SST_680X0/68000/v1}}
 if [ -z "$CORPUS" ] || [ ! -d "$CORPUS" ]; then
     echo "rung 6: SingleStepTests/680x0 not found (${CORPUS:-SST_680X0 is unset}). It has no" \
         "licence, so it is kept outside this MIT repository: set SST_680X0 to its checkout" \
-        "(for example under \$EMU_TOOLS_GPL; scripts/fetch_680x0.sh fetches it there)" >&2
+        "(scripts/fetch_680x0.sh fetches it there)" >&2
     exit 3
 fi
 REFERENCE=${2:-"$ROOT/external/m68000-python"}

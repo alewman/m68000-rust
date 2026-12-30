@@ -21,7 +21,7 @@ checked here. No GPL source was opened.
 | Piece | Source | Verdict |
 | --- | --- | --- |
 | `src/bin/*` (vectors, BCD, 680x0, trace, bench runners) | own; `m68k-680x0` transcribes m68000-python's own harness and classifier | clean |
-| `scripts/*.sh` | fetch SingleStepTests (MIT; 680x0 no licence stated, run only), m68000-python, and flamewing's verifier (GPL-3.0, built and run; only its table's SHA-256 is compared) | clean |
+| `scripts/*.sh` | fetch SingleStepTests (MIT; 680x0 no licence stated, run only) and m68000-python; none fetches flamewing's verifier (GPL-3.0): rung 4 compares this core's table with the SHA-256 of the verifier's | clean |
 | `tests/data/*.json(l)` | m68000-python's conformance manifests (own) | clean |
 | `tests/data/instruction-words.bin` | generated from m68000-python's disassembler at `38dbd0f` | clean |
 | `tests/data/ipl_sampling.tsv` | m68000-python's `validation/ipl_sampling.tsv` (own) | clean |

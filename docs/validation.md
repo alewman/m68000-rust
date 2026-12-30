@@ -1,10 +1,12 @@
 <!-- SPDX-License-Identifier: MIT -->
-# Validation: the six rungs, their pins, and how to rerun them
+# Validation: the seven rungs, their pins, and how to rerun them
 
 > **Moved from the README on 2026-12-22.** The sections below ("Certification", "Reproducing",
 > "Notes for the reference", "Speed") are the README's as it stood at commit `fd45f83`
 > (2026-12-02), whole, so that the README could become a short top-down page; nothing is changed
-> but one relative link (to provenance.md), which now resolves from `docs/`.
+> but one relative link (to provenance.md), which now resolves from `docs/`, and rung 3's line under
+> "Reproducing" (2026-12-29: it names its argument). It was written when there were six rungs;
+> rung 7 is in the notes of 2026-12-25 at the end.
 > The latest run of each rung, with its commit and date, is in [status.md](status.md); where the
 > two differ, status.md is right. Notes added on 2026-12-22 follow the moved text.
 
@@ -56,7 +58,7 @@ scripts/fetch_m68000python.sh        # m68000-python at the pin into external/, 
 scripts/fetch_test_vectors.sh        # SingleStepTests/m68000 at the pinned revision into external/
 scripts/rung1.sh
 scripts/rung2.sh
-scripts/rung3.sh                     # needs the replay manifests, below
+scripts/rung3.sh <manifest>          # once for each replay manifest, above
 scripts/rung4.sh
 scripts/rung5.sh
 export SST_680X0=<dir>               # a directory outside this repository: the set has no licence
@@ -106,8 +108,8 @@ job of a `-fast` fork, as z80-rust-fast is for the Z80.
   Both are m68000-rust-fast's scripts of 2026-12-03, carried here on 2026-12-23; before that the
   default was the git-ignored `external/680x0`.
 - **The faults.** The two seeded faults and the hand-corrupted access value of
-  [build-record.md](build-record.md) are all the fault testing this repository has had. No fault
-  was tried against rungs 3 and 4.
+  [build-record.md](build-record.md) were all the fault testing this repository had had by then
+  (nine more: the notes of 2026-12-25). No fault was tried against rungs 3 and 4.
 - **Speed.** The table is one run of 2026-10-02 on one build; it was not repeated and no other
   code layout was measured.
 
@@ -126,3 +128,16 @@ job of a `-fast` fork, as z80-rust-fast is for the Z80.
 - **Rung 3 run again.** Both replays were run on 2026-12-25 against `de16351` on PyPy: Genesis
   Altered Beast 28,253,448 records and System 16B Altered Beast 24,597,382 records, both
   `traces are identical`.
+
+## Notes of 2026-12-29
+
+- **The fault runner judges the unchanged copy first.** Until then `scripts/seeded_faults.py` took
+  any failure of `cargo test` for a catch: a fault that did not compile, a missing
+  `tests/data/ipl_sampling.tsv`, tests killed by a signal or stopped at the time limit. Now the
+  unchanged copy must pass before anything is judged (exit code 2 otherwise); a fault that does not
+  build is counted apart (BREAKS), and so are tests that were stopped or killed (NOT JUDGED); each
+  fails the run. `--self-test` asks the runner about a change of a comment only, which must survive,
+  about a fault that kills the tests and about one that does not compile.
+- **Rung 3's Python.** `scripts/rung3.sh` uses PyPy from the reference's `.venv-pypy` when there is
+  one. No script here makes it: `pypy3 -m venv external/m68000-python/.venv-pypy` does. Without it
+  the rung runs on the `.venv` that `scripts/fetch_m68000python.sh` makes, far more slowly.

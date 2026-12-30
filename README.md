@@ -2,8 +2,7 @@
 # m68000-rust
 
 > **Lineage:** m68000-python → **m68000-rust** → m68000-rust-fast · megadrive-rust, segacd-rust
-> and four other Rust machines pin it · fixes start in m68000-python and flow down by merges ·
-> [family charter](https://github.com/alewman/emulator-lineage/blob/main/docs/charter.md)
+> and four other Rust machines pin it · fixes start in m68000-python and flow down by merges
 
 [![CI](https://github.com/alewman/m68000-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/alewman/m68000-rust/actions/workflows/ci.yml)
 
@@ -18,6 +17,11 @@ accesses in the same order.
 survives a compiled language unchanged. To learn the chip or debug a 68000 program, start with
 m68000-python, which has the debugger, the disassembler and the explanations. The speed fork is
 [m68000-rust-fast](https://github.com/alewman/m68000-rust-fast).
+
+```toml
+[dependencies]
+m68000-rust = { git = "https://github.com/alewman/m68000-rust", rev = "9242f47dfba094c0e4c86376749367588d46950f" }
+```
 
 ## What works, and what does not
 
@@ -38,11 +42,6 @@ reference and no more. The reference's README says what that rests on: only the 
 and the exact clocks rest on one emulator family.
 
 ## A short example
-
-```toml
-[dependencies]
-m68000-rust = { git = "https://github.com/alewman/m68000-rust" }
-```
 
 ```rust
 use m68000_rust::{Bus, BusError, Cycle, M68000};
@@ -83,7 +82,7 @@ falls (`Cycle`). Rust 1.85 or newer. [docs/layout.md](docs/layout.md) has the re
 
 ## How it is tested, and what each test proves
 
-The checks are six "rungs", each a script that passes only when its output says so. They show
+The checks are seven "rungs", each a script that passes only when its output says so. They show
 that this crate is the reference in another language. They do not show that either matches the chip.
 
 | Rung | What runs | Passing shows |
@@ -94,24 +93,38 @@ that this crate is the reference in another language. They do not show that eith
 | 4 | every input of `ABCD`, `SBCD`, `NBCD` against flamewing's table, whose rule came from a real Sega Genesis | all 525,312 results have the table's SHA-256 |
 | 5 | twenty interrupt and STOP scenarios on both cores side by side | 20 of 20: identical traces |
 | 6 | SingleStepTests/680x0, 1,000,060 cases from a second emulator, sorted by cause of disagreement | the same table as the reference's, line for line (787,660 agree) |
+| 7 | the clock at which each instruction samples the interrupt inputs, for every opcode but STOP, with 0 and with 5 registers in a MOVEM list, on both cores | 131,070 lines identical |
 
-Rungs 1, 2, 4 and 5 and `cargo test` were rerun on 2026-12-22 at commit `fd45f83` and pass.
-All six were last run together on 2026-11-19; `src/` and `tests/` have not changed since the
-history was reset the next day. Two faults were put into the code on purpose (2026-10-02) and
-each made rung 2 fail, one of them rung 6 as well, which shows those checks can fail; two is a
-small number, and none was tried against rungs 3 and 4. [docs/status.md](docs/status.md) has every
+All seven were last run on 2026-12-25 at commit `b3783d7`, which added `ipl_sample_clock`, and
+pass; `src/` has not changed since. Rungs 1, 4, 5 and 7 and `cargo test` were rerun on 2026-12-29.
+`scripts/seeded_faults.py` breaks the `ipl_sample_clock` rule in nine places, one at a time, and
+`tests/ipl_sample.rs` catches all nine. Two other faults, put in by hand (2026-10-02), each made
+rung 2 fail and one of them rung 6 as well. No fault was tried against rungs 1, 3, 4, 5 and 7.
+[docs/status.md](docs/status.md) has every
 command, count, commit and date; [docs/validation.md](docs/validation.md) the pinned versions.
+
+The tests and rung 4 need Rust alone. The fetch scripts need git and the network, and the
+reference needs Python 3.11 or newer with its `venv` module (on Debian and Ubuntu a package of
+its own).
 
 ```console
 cargo test --release                                   # 11 tests, seconds, needs nothing else
 scripts/fetch_test_vectors.sh && scripts/rung2.sh      # SingleStepTests/m68000 at its pin, then rung 2
 scripts/rung4.sh                                       # the BCD tables
 scripts/fetch_m68000python.sh && scripts/rung1.sh && scripts/rung5.sh && scripts/rung7.sh   # the reference at its pin
+python3 scripts/seeded_faults.py                       # the nine faults, one at a time
+```
+
+Rung 6 needs no games, only the test set, which has no licence and is therefore kept outside this
+checkout: about 390 MB, into a new or empty directory. After `scripts/fetch_m68000python.sh`:
+
+```console
+export SST_680X0=/path/to/an/empty/directory           # outside this repository
+scripts/fetch_680x0.sh && scripts/rung6.sh
 ```
 
 Continuous integration runs the format check, the lints, the tests and rungs 2 and 4 at every push.
-Rung 3 needs recordings of two games made with MAME; rung 6 a test set with no licence; rung 7
-every opcode's sample clock side by side with the reference (validation.md).
+Rung 3 needs recordings of two games made with MAME ([docs/validation.md](docs/validation.md)).
 
 ## Where it sits in the family
 

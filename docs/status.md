@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Status
 
-Where the crate stands on 2026-12-25, at commit `b3783d7` (the carry of m68000-python
+Where the crate stands on 2026-12-29: its code is commit `b3783d7`'s (the carry of m68000-python
 `de16351`, on `fd45f83`); the sections of 2026-12-22 below are the baseline it was carried on.
 Every count names the commit and the date of the run it came from. What each rung compares is in
 [validation.md](validation.md).
@@ -9,6 +9,26 @@ Every count names the commit and the date of the run it came from. What each run
 Every rung shows agreement with m68000-python, the Python reference, or with a test set the
 reference also runs. None is evidence about a real 68000; for that, read the reference's
 `docs/claims.md`.
+
+## The fault runner judges the unchanged copy first (2026-12-29, commit `5ee2171`)
+
+`scripts/seeded_faults.py` had no control and took any failure of `cargo test`, and a run past its
+time limit, for a catch ([validation.md](validation.md), notes of 2026-12-29). `src/` and `tests/`
+are `b3783d7`'s. `serde`, a direct dependency that nothing used, is out of `Cargo.toml`.
+
+| Check, 2026-12-29 | Result |
+| --- | --- |
+| `python3 scripts/seeded_faults.py --self-test` | 4 of 4: a real fault caught, a change of a comment survives, a fault that kills the tests NOT JUDGED, one that does not compile BREAKS |
+| `python3 scripts/seeded_faults.py` | the control passes; **9 of 9 caught** |
+| `cargo test --release`; `cargo fmt --check`; `cargo clippy --release --all-targets -- -D warnings` | 11 passed; clean; clean |
+| Rungs 1, 5, 7, against m68000-python `de16351` on CPython 3.14.4 | 3 of 3 and 20 of 20 `traces are identical`; 131,070 lines the same |
+| Rung 4 | all 525,312 inputs agree |
+| Rungs 2, 3 and 6 | NOT RUN: SingleStepTests/m68000, the replay manifests and SingleStepTests/680x0 were not on this machine |
+
+rustc 1.101.0, Linux x86_64, offline: some crates of `Cargo.lock` were not on the machine, so these
+runs used near versions that were (flate2 1.1.11, crc32fast 1.5.6, serde_json 1.0.154, itoa
+1.0.19). They read the test data and write traces; the
+core uses none of them.
 
 ## The 68000's own sample (2026-12-25, commit `b3783d7`)
 
@@ -102,8 +122,7 @@ the scripts and the workflow and the lineage line to the README.
 
 ## Branches
 
-`main` only. Its code is `fd45f83`'s; the documentation pass of 2026-12-22 sits on top of it and
-changes documents only. When the fork m68000-rust-fast next merges this repository it
+`main` only. Its `src/` is `b3783d7`'s (`ipl_sample_clock`, 2026-12-25). When the fork m68000-rust-fast next merges this repository it
 will meet two new files with names it also uses or may use, `docs/status.md` and
 `docs/validation.md`; the fork's own status page should win there.
 
