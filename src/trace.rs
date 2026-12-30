@@ -277,6 +277,18 @@ fn uint(value: &Value, name: &str, maximum: u64) -> Result<u64, String> {
     }
 }
 
+/// Pairs of hexadecimal digits as bytes; `None` for anything else.
+pub(crate) fn hex_bytes(text: &str) -> Option<Vec<u8>> {
+    let digit = |byte: u8| char::from(byte).to_digit(16);
+    let pairs = text.as_bytes().chunks(2);
+    pairs
+        .map(|pair| match pair {
+            &[high, low] => Some((digit(high)? << 4 | digit(low)?) as u8),
+            _ => None,
+        })
+        .collect()
+}
+
 fn boolean(value: &Value, name: &str) -> Result<bool, String> {
     value
         .as_bool()
@@ -355,6 +367,15 @@ pub fn record_from_json(value: &Value) -> Result<StepRecord, String> {
     let instruction = match &object["instruction"] {
         Value::Null => None,
         Value::Object(spec) => {
+            if spec
+                .keys()
+                .any(|key| !["address", "data", "mnemonic", "operands"].contains(&key.as_str()))
+            {
+                return Err(
+                    "instruction fields are address, data and optionally mnemonic + operands"
+                        .into(),
+                );
+            }
             let address = spec
                 .get("address")
                 .and_then(Value::as_u64)
@@ -363,14 +384,7 @@ pub fn record_from_json(value: &Value) -> Result<StepRecord, String> {
                 .get("data")
                 .and_then(Value::as_str)
                 .ok_or("instruction data must be a hex string")?;
-            if text.len() % 2 != 0 {
-                return Err("instruction data must be hexadecimal".into());
-            }
-            let data = (0..text.len())
-                .step_by(2)
-                .map(|i| u8::from_str_radix(&text[i..i + 2], 16))
-                .collect::<Result<Vec<u8>, _>>()
-                .map_err(|_| "instruction data must be hexadecimal")?;
+            let data = hex_bytes(text).ok_or("instruction data must be hexadecimal")?;
             if data.len() < 2
                 || data.len() != 2 * instruction_words(u16::from_be_bytes([data[0], data[1]]))
             {
@@ -395,25 +409,37 @@ pub fn record_from_json(value: &Value) -> Result<StepRecord, String> {
                     Some("w") => true,
                     _ => return Err("an access kind is \"r\" or \"w\"".into()),
                 };
+                let size = uint(&parts[3], "access size", 2)? as u8;
+                if size == 0 {
+                    return Err("access size must be 1 or 2".into());
+                }
                 out.push(Access {
                     write,
                     address: uint(&parts[1], "access address", 0xFF_FFFF)? as u32,
                     value: uint(&parts[2], "access value", 0xFFFF)? as u32,
-                    size: uint(&parts[3], "access size", 2)? as u8,
+                    size,
                 });
             }
             Some(out)
         }
         Some(_) => return Err("accesses must be a list".into()),
     };
+    let kind = BoundaryKind::parse(object["kind"].as_str().ok_or("kind must be a string")?)?;
+    if kind != BoundaryKind::Instruction && instruction.is_some() {
+        return Err("only instruction boundaries carry an instruction".into());
+    }
+    let cycles = uint(&object["cycles"], "cycles", u64::from(u32::MAX))? as u32;
+    if cycles == 0 {
+        return Err("cycles must be a positive integer".into());
+    }
     Ok(StepRecord {
         sequence: object["sequence"]
             .as_u64()
             .ok_or("sequence must be an integer")?,
-        kind: BoundaryKind::parse(object["kind"].as_str().ok_or("kind must be a string")?)?,
+        kind,
         before: state_from_json(&object["before"])?,
         after: state_from_json(&object["after"])?,
-        cycles: uint(&object["cycles"], "cycles", u64::from(u32::MAX))? as u32,
+        cycles,
         instruction,
         accesses,
     })

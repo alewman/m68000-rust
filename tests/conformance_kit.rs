@@ -37,6 +37,10 @@ fn document(program: &str, change: Value) -> Value {
     document
 }
 
+fn replay(devices: Value, data: &str) -> Value {
+    json!({"host": "replay", "replay": {"devices": devices, "reads": {"data": data}}})
+}
+
 fn load(document: &Value) -> Result<Manifest, String> {
     manifest_from_json(document, Path::new("."))
 }
@@ -54,8 +58,7 @@ fn accesses(record: &StepRecord) -> Vec<(bool, u32, u32)> {
     list.iter().map(|a| (a.write, a.address, a.value)).collect()
 }
 
-/// `test_malformed_manifests_are_refused`. Its case of a bus-error range past the top of
-/// memory is left out: this crate takes that manifest and the reference does not.
+/// `test_malformed_manifests_are_refused`, and what `manifest_from_dict` refuses besides.
 #[test]
 fn malformed_manifests_are_refused() {
     for (change, said) in [
@@ -67,6 +70,9 @@ fn malformed_manifests_are_refused() {
         (json!({"initial": {"pc": 0x1000, "irc": 0x4E71}}), "irc"),
         (json!({"initial": {"pc": 0x1001}}), "pc must be even"),
         (json!({"acknowledge": {"8": 64}}), "1-7"),
+        (json!({"acknowledge": {"+4": 64}}), "1-7"),
+        (json!({"acknowledge": {"04": 64}}), "1-7"),
+        (json!({"acknowledge": {"": 64}}), "1-7"),
         (json!({"acknowledge": {"4": 256}}), "acknowledge"),
         (json!({"acknowledge": {"4": "never"}}), "acknowledge"),
         (json!({"bus_error": [{"address": 0}]}), "length"),
@@ -83,8 +89,42 @@ fn malformed_manifests_are_refused() {
             "hexadecimal",
         ),
         (
-            json!({"memory": [{"address": 0, "data": "zz"}]}),
+            json!({"memory": [{"address": 0, "data": "0g"}]}),
             "hexadecimal",
+        ),
+        (
+            json!({"bus_error": [{"address": 0xFF_FFFF, "length": 2}]}),
+            "does not fit",
+        ),
+        (
+            json!({"bus_error": [{"address": 0, "length": 0}]}),
+            "length",
+        ),
+        (
+            replay(json!([{"address": 0xFF_FFFF, "length": 2}]), "1234"),
+            "does not fit",
+        ),
+        (
+            replay(json!([{"address": 0, "length": 0}]), "1234"),
+            "length",
+        ),
+        (replay(json!([]), "+f+f"), "hexadecimal"),
+        (replay(json!([]), "0\u{f1}0"), "hexadecimal"),
+        (
+            json!({"memory": [{"address": 0, "data": "+f"}]}),
+            "hexadecimal",
+        ),
+        (
+            json!({"memory": [{"address": 0, "data": "0\u{f1}0"}]}),
+            "hexadecimal",
+        ),
+        (
+            json!({"memory": [{"address": 0, "data": "4e71", "offset": 0}]}),
+            "go with file",
+        ),
+        (
+            json!({"memory": [{"address": 0, "data": "4e71", "length": 2}]}),
+            "go with file",
         ),
         (json!({"memory": [{"address": 0, "data": ""}]}), "memory[0]"),
         (json!({"tas_write": "maybe"}), "tas_write"),
@@ -127,7 +167,11 @@ fn malformed_manifests_are_refused() {
     for (address, length) in [(0, 0x100_0000), (0xFF_FFFF, 1)] {
         let window = json!([{"address": address, "length": length}]);
         assert!(load(&document(NOP, json!({"bus_error": window}))).is_ok());
+        assert!(load(&document(NOP, replay(window, ""))).is_ok());
     }
+    let segment = json!([{"address": 0, "data": "aBcDeF09"}]);
+    let manifest = load(&document("", json!({"memory": segment}))).unwrap();
+    assert_eq!(manifest.memory, [(0, vec![0xAB, 0xCD, 0xEF, 0x09])]);
 }
 
 /// `test_the_queue_is_filled_from_memory_when_initial_does_not_give_it` and
@@ -300,16 +344,24 @@ fn a_record_survives_its_json_line() {
 #[test]
 fn a_record_that_breaks_the_schema_is_refused() {
     let good: Value = serde_json::from_str(&record_to_json(&one_record())).unwrap();
-    let changes: [(&str, Value, &str); 13] = [
+    let changes: [(&str, Value, &str); 21] = [
         ("/version", json!(999), "version"),
         ("/sequence", json!("1"), "integer"),
         ("/cycles", json!(-1), "cycles"),
+        ("/cycles", json!(0), "cycles"),
         ("/kind", json!("sleep"), "sleep"),
+        ("/kind", json!("trace"), "only instruction"),
+        ("/kind", json!("interrupt"), "only instruction"),
+        ("/kind", json!("stopped_idle"), "only instruction"),
+        ("/kind", json!("halted_idle"), "only instruction"),
+        ("/instruction/data", json!("+e71"), "hexadecimal"),
+        ("/instruction/data", json!("4\u{f1}7"), "hexadecimal"),
         ("/instruction/data", json!("not hex!"), "hexadecimal"),
         ("/instruction/data", json!("33c0"), "exactly one"),
         ("/instruction/data", json!("4e714e71"), "exactly one"),
         ("/accesses", json!([["x", 0, 0, 1]]), "access"),
         ("/accesses", json!([["w", 0, 0, 3]]), "access size"),
+        ("/accesses", json!([["w", 0, 0, 0]]), "access size"),
         ("/accesses", json!("r"), "accesses"),
         ("/before/pc", json!(1u64 << 32), "pc"),
         ("/before/pc", json!(0x1001), "even"),
@@ -321,15 +373,15 @@ fn a_record_that_breaks_the_schema_is_refused() {
         let message = parse_line(&record.to_string()).unwrap_err();
         assert!(message.contains(said), "{place}: {message}");
     }
-    for (parent, key) in [("", "version"), ("/before", "pc")] {
+    for (parent, key) in [("", "version"), ("/before", "pc"), ("/instruction", "data")] {
         let mut record = good.clone();
         let object = record.pointer_mut(parent).unwrap().as_object_mut();
         let object = object.unwrap();
         let value = object.remove(key).unwrap();
-        object.insert("unknown".into(), value);
+        object.insert("unknown".into(), json!(1));
         assert!(parse_line(&record.to_string()).is_err(), "{key} missing");
         let object = record.pointer_mut(parent).unwrap().as_object_mut();
-        object.unwrap().insert(key.into(), json!(1));
+        object.unwrap().insert(key.into(), value);
         assert!(parse_line(&record.to_string()).is_err(), "unknown key");
     }
 }
