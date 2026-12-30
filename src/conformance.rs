@@ -108,6 +108,7 @@ fn uint(value: &Value, name: &str, maximum: u64) -> Result<u64, String> {
     }
 }
 
+/// The bytes of a `file` entry from `offset`, `length` of them or as many as there are.
 fn file_bytes(item: &Map<String, Value>, name: &str, base: &Path) -> Result<Vec<u8>, String> {
     let file = item["file"]
         .as_str()
@@ -117,7 +118,20 @@ fn file_bytes(item: &Map<String, Value>, name: &str, base: &Path) -> Result<Vec<
     } else {
         base.join(file)
     };
-    std::fs::read(&path).map_err(|e| format!("{name}: {}: {e}", path.display()))
+    let mut data = std::fs::read(&path).map_err(|e| format!("{name}: {}: {e}", path.display()))?;
+    let size = data.len() as u64;
+    let part = |key: &str| {
+        let value = item.get(key);
+        value.map(|value| uint(value, &format!("{name}.{key}"), u64::MAX))
+    };
+    let offset = part("offset").unwrap_or(Ok(0))?;
+    match part("length") {
+        Some(length) => data.truncate(offset.saturating_add(length?).min(size) as usize),
+        None if offset > size => return Err(format!("{name}.offset is past the end of the file")),
+        None => {}
+    }
+    data.drain(..offset.min(data.len() as u64) as usize);
+    Ok(data)
 }
 
 fn range(item: &Value, name: &str) -> Result<(u32, u32), String> {
@@ -191,19 +205,7 @@ pub fn manifest_from_json(value: &Value, base: &Path) -> Result<Manifest, String
                 .and_then(hex_bytes)
                 .ok_or_else(|| format!("{label}.data must be a hexadecimal string"))?
         } else {
-            let data = file_bytes(item, &label, base)?;
-            let offset = item
-                .get("offset")
-                .map_or(Ok(0), |v| uint(v, "offset", u64::MAX))?;
-            let length = match item.get("length") {
-                Some(v) => uint(v, "length", u64::MAX)?,
-                None => (data.len() as u64).saturating_sub(offset),
-            };
-            let (offset, length) = (offset as usize, length as usize);
-            if length == 0 || offset + length > data.len() {
-                return Err(format!("{label}.offset/length out of the file"));
-            }
-            data[offset..offset + length].to_vec()
+            file_bytes(item, &label, base)?
         };
         if data.is_empty() || address as usize + data.len() > MEMORY_SIZE {
             return Err(format!("{label}: segment does not fit below 0x1000000"));
@@ -261,9 +263,15 @@ pub fn manifest_from_json(value: &Value, base: &Path) -> Result<Manifest, String
                 devices.push(range(item, &format!("replay.devices[{index}]"))?);
             }
             let source = object(&spec["reads"], "replay.reads")?;
-            allowed(source, "replay.reads", &["file", "data"], &[])?;
+            let keys = ["file", "data", "offset", "length"];
+            allowed(source, "replay.reads", &keys, &[])?;
             if source.contains_key("file") == source.contains_key("data") {
                 return Err("replay.reads must have exactly one of 'data' or 'file'".into());
+            }
+            if source.contains_key("data")
+                && (source.contains_key("offset") || source.contains_key("length"))
+            {
+                return Err("replay.reads: offset and length go with file".into());
             }
             let bytes = match source.get("data") {
                 Some(text) => text

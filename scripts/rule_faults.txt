@@ -474,8 +474,8 @@
 -        fill_queue: !has_ir,
 +        fill_queue: true,
 == file-offset | test_conformance.file_segments_resolve_beside_the_manifest | src/conformance.rs
--data[offset..offset + length].to_vec()
-+data[0..length].to_vec()
+-data.drain(..offset.min(data.len() as u64) as usize);
++data.drain(..0);
 == manifest-order | test_conformance.malformed_manifests_are_refused (events order) | src/conformance.rs
 -.any(|pair| pair[0].at_step > pair[1].at_step)
 +.any(|pair| pair[0].at_step > pair[1].at_step + 9)

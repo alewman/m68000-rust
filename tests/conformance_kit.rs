@@ -108,6 +108,16 @@ fn malformed_manifests_are_refused() {
             replay(json!([{"address": 0, "length": 0}]), "1234"),
             "length",
         ),
+        (
+            json!({"host": "replay", "replay":
+                   {"devices": [], "reads": {"data": "1234", "offset": 0}}}),
+            "go with file",
+        ),
+        (
+            json!({"host": "replay", "replay":
+                   {"devices": [], "reads": {"data": "1234", "length": 2}}}),
+            "go with file",
+        ),
         (replay(json!([]), "+f+f"), "hexadecimal"),
         (replay(json!([]), "0\u{f1}0"), "hexadecimal"),
         (
@@ -175,7 +185,8 @@ fn malformed_manifests_are_refused() {
 }
 
 /// `test_the_queue_is_filled_from_memory_when_initial_does_not_give_it` and
-/// `test_file_segments_resolve_beside_the_manifest`.
+/// `test_file_segments_resolve_beside_the_manifest`, with what `_bytes` makes of `offset` and
+/// `length`: cut at the end of the file, and nothing left is refused for memory only.
 #[test]
 fn the_queue_and_file_segments() {
     let queue = |change| {
@@ -187,15 +198,40 @@ fn the_queue_and_file_segments() {
     assert_eq!(queue(given), (1, 2));
     let folder = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
     std::fs::write(folder.join("program.bin"), b"\xFF\xFF\x70\x05\x4E\x71").unwrap();
-    for (offset, length) in [(2, 5), (7, 1), (0, 0)] {
-        let segment = json!([{"address": 0, "file": "program.bin",
-                              "offset": offset, "length": length}]);
-        let document = document("", json!({"memory": segment}));
-        assert!(manifest_from_json(&document, &folder).is_err());
+    let cases: [(Value, Option<&[u16]>); 12] = [
+        (json!({}), Some(&[0xFFFF, 0x7005, 0x4E71])),
+        (json!({"offset": 2}), Some(&[0x7005, 0x4E71])),
+        (json!({"length": 4}), Some(&[0xFFFF, 0x7005])),
+        (json!({"offset": 2, "length": 2}), Some(&[0x7005])),
+        (json!({"offset": 2, "length": 5}), Some(&[0x7005, 0x4E71])),
+        (
+            json!({"offset": 2, "length": u64::MAX}),
+            Some(&[0x7005, 0x4E71]),
+        ),
+        (json!({"offset": 6}), Some(&[])),
+        (json!({"offset": 7, "length": 1}), Some(&[])),
+        (json!({"length": 0}), Some(&[])),
+        (json!({"offset": 7}), None),
+        (json!({"offset": -1}), None),
+        (json!({"length": -1}), None),
+    ];
+    for (mut source, words) in cases {
+        source["file"] = json!("program.bin");
+        let reads = json!({"devices": [], "reads": source});
+        let change = json!({"host": "replay", "replay": reads});
+        let replay = manifest_from_json(&document(NOP, change), &folder);
+        assert_eq!(replay.ok().map(|m| m.reads).as_deref(), words, "{source}");
+        source["address"] = json!(0x1000);
+        let change = json!({"memory": [source]});
+        let memory = manifest_from_json(&document("", change), &folder);
+        let bytes: Option<Vec<u8>> =
+            words.map(|words| words.iter().flat_map(|word| word.to_be_bytes()).collect());
+        let bytes = bytes.filter(|bytes| !bytes.is_empty());
+        assert_eq!(
+            memory.ok().map(|m| m.memory),
+            bytes.map(|b| vec![(0x1000, b)])
+        );
     }
-    let segment = json!([{"address": 0x1000, "file": "program.bin", "offset": 2}]);
-    let manifest = manifest_from_json(&document("", json!({"memory": segment})), &folder).unwrap();
-    assert_eq!(manifest.memory, [(0x1000, vec![0x70, 0x05, 0x4E, 0x71])]);
 }
 
 /// `test_reset_reads_the_vectors...` and `test_a_reset_event_restarts_without_a_record`.
