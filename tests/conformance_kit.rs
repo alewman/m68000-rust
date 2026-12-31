@@ -304,6 +304,35 @@ fn the_highest_vector_and_word_are_taken() {
     assert_eq!(accesses(&read), [(true, 0, 0xFFFF)]);
 }
 
+/// An access's value fits its size and a word access is at an even address.
+#[test]
+fn accesses_fit_their_size_and_words_are_even() {
+    let good: Value = serde_json::from_str(&record_to_json(&one_record())).unwrap();
+    for accesses in [
+        json!([]),
+        json!([["r", 0, 0, 1]]),
+        json!([["w", 0xFF_FFFE, 0xFFFF, 2], ["r", 0xFF_FFFF, 0xFF, 1]]),
+    ] {
+        let mut record = good.clone();
+        record["accesses"] = accesses.clone();
+        let parsed = parse_line(&record.to_string()).unwrap().unwrap();
+        let count = accesses.as_array().unwrap().len();
+        assert_eq!(parsed.accesses.unwrap().len(), count, "{accesses}");
+    }
+    for (access, said) in [
+        (json!(["w", 0, 0x100, 1]), "access value"),
+        (json!(["w", 0, 0x10000, 2]), "access value"),
+        (json!(["r", 1, 0, 2]), "even"),
+        (json!(["w", 0, 0, 0]), "access size"),
+        (json!(["w", 0, 0, true]), "access size"),
+    ] {
+        let mut record = good.clone();
+        record["accesses"] = json!([access.clone()]);
+        let message = parse_line(&record.to_string()).unwrap_err();
+        assert!(message.contains(said), "{access}: {message}");
+    }
+}
+
 /// `test_a_bus_error_range_faults_reads_and_writes` and
 /// `test_a_write_that_raises_a_bus_error_is_recorded`: only the write is recorded.
 #[test]
@@ -418,7 +447,7 @@ fn a_record_survives_its_json_line() {
 #[test]
 fn a_record_that_breaks_the_schema_is_refused() {
     let good: Value = serde_json::from_str(&record_to_json(&one_record())).unwrap();
-    let changes: [(&str, Value, &str); 21] = [
+    let changes: [(&str, Value, &str); 25] = [
         ("/version", json!(999), "version"),
         ("/sequence", json!("1"), "integer"),
         ("/cycles", json!(-1), "cycles"),
@@ -436,6 +465,10 @@ fn a_record_that_breaks_the_schema_is_refused() {
         ("/accesses", json!([["x", 0, 0, 1]]), "access"),
         ("/accesses", json!([["w", 0, 0, 3]]), "access size"),
         ("/accesses", json!([["w", 0, 0, 0]]), "access size"),
+        ("/accesses", json!([["w", 0, 0, true]]), "access size"),
+        ("/accesses", json!([["w", 0, 0x100, 1]]), "access value"),
+        ("/accesses", json!([["w", 0, 0x10000, 2]]), "access value"),
+        ("/accesses", json!([["r", 1, 0, 2]]), "even"),
         ("/accesses", json!("r"), "accesses"),
         ("/before/pc", json!(1u64 << 32), "pc"),
         ("/before/pc", json!(0x1001), "even"),

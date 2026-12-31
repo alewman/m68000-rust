@@ -409,14 +409,20 @@ pub fn record_from_json(value: &Value) -> Result<StepRecord, String> {
                     Some("w") => true,
                     _ => return Err("an access kind is \"r\" or \"w\"".into()),
                 };
+                let address = uint(&parts[1], "access address", 0xFF_FFFF)? as u32;
                 let size = uint(&parts[3], "access size", 2)? as u8;
                 if size == 0 {
                     return Err("access size must be 1 or 2".into());
                 }
+                let maximum = if size == 1 { 0xFF } else { 0xFFFF };
+                let value = uint(&parts[2], "access value", maximum)? as u32;
+                if size == 2 && address & 1 != 0 {
+                    return Err("a word access must be at an even address".into());
+                }
                 out.push(Access {
                     write,
-                    address: uint(&parts[1], "access address", 0xFF_FFFF)? as u32,
-                    value: uint(&parts[2], "access value", 0xFFFF)? as u32,
+                    address,
+                    value,
                     size,
                 });
             }
