@@ -277,14 +277,18 @@ fn uint(value: &Value, name: &str, maximum: u64) -> Result<u64, String> {
     }
 }
 
-/// Pairs of hexadecimal digits as bytes; `None` for anything else.
+/// Pairs of hexadecimal digits as bytes, read character by character; `None` for anything else.
 pub(crate) fn hex_bytes(text: &str) -> Option<Vec<u8>> {
-    let digit = |byte: u8| char::from(byte).to_digit(16);
-    let pairs = text.as_bytes().chunks(2);
-    pairs
-        .map(|pair| match pair {
-            &[high, low] => Some((digit(high)? << 4 | digit(low)?) as u8),
-            _ => None,
+    let digits: Vec<char> = text.chars().collect();
+    if digits.len() % 2 != 0 {
+        return None;
+    }
+    digits
+        .chunks(2)
+        .map(|pair| {
+            let high = pair[0].to_digit(16)?;
+            let low = pair[1].to_digit(16)?;
+            Some((high << 4 | low) as u8)
         })
         .collect()
 }

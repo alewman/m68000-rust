@@ -373,6 +373,30 @@ fn accesses_fit_their_size_and_words_are_even() {
     }
 }
 
+/// Instruction hex text is read as characters: non-ASCII text is refused, never sliced.
+#[test]
+fn instruction_data_is_ascii_hexadecimal() {
+    let good: Value = serde_json::from_str(&record_to_json(&one_record())).unwrap();
+    for text in [
+        "4\u{e9}7",
+        "\u{e9}",
+        "4\u{e9}",
+        "4e\u{20ac}1",
+        "\u{1F600}",
+        "4e7",
+    ] {
+        let mut record = good.clone();
+        record["instruction"]["data"] = json!(text);
+        let message = parse_line(&record.to_string()).unwrap_err();
+        assert!(message.contains("hexadecimal"), "{text}: {message}");
+    }
+    for text in ["4\u{e9}7", "\u{20ac}4", "0\u{f1}0"] {
+        let change = replay(json!([]), text);
+        let message = manifest_from_json(&document(NOP, change), Path::new(".")).unwrap_err();
+        assert!(message.contains("hexadecimal"), "{text}: {message}");
+    }
+}
+
 /// `test_a_bus_error_range_faults_reads_and_writes` and
 /// `test_a_write_that_raises_a_bus_error_is_recorded`: only the write is recorded.
 #[test]
