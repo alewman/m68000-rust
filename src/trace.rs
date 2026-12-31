@@ -431,6 +431,15 @@ pub fn record_from_json(value: &Value) -> Result<StepRecord, String> {
         Some(_) => return Err("accesses must be a list".into()),
     };
     let kind = BoundaryKind::parse(object["kind"].as_str().ok_or("kind must be a string")?)?;
+    let before = state_from_json(&object["before"])?;
+    let expected = next_boundary(&before);
+    if kind != expected {
+        return Err(format!(
+            "kind '{}' disagrees with before, whose next boundary is '{}'",
+            kind.as_str(),
+            expected.as_str()
+        ));
+    }
     if kind != BoundaryKind::Instruction && instruction.is_some() {
         return Err("only instruction boundaries carry an instruction".into());
     }
@@ -443,7 +452,7 @@ pub fn record_from_json(value: &Value) -> Result<StepRecord, String> {
             .as_u64()
             .ok_or("sequence must be an integer")?,
         kind,
-        before: state_from_json(&object["before"])?,
+        before,
         after: state_from_json(&object["after"])?,
         cycles,
         instruction,

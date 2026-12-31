@@ -431,6 +431,7 @@ fn a_record_survives_its_json_line() {
     assert!(accesses(&written).iter().any(|access| access.0), "a write");
     let mut idle = one_record();
     idle.kind = BoundaryKind::StoppedIdle;
+    idle.before.stopped = true;
     idle.instruction = None;
     let mut untracked = one_record();
     untracked.accesses = None;
@@ -453,10 +454,10 @@ fn a_record_that_breaks_the_schema_is_refused() {
         ("/cycles", json!(-1), "cycles"),
         ("/cycles", json!(0), "cycles"),
         ("/kind", json!("sleep"), "sleep"),
-        ("/kind", json!("trace"), "only instruction"),
-        ("/kind", json!("interrupt"), "only instruction"),
-        ("/kind", json!("stopped_idle"), "only instruction"),
-        ("/kind", json!("halted_idle"), "only instruction"),
+        ("/kind", json!("trace"), "disagrees with before"),
+        ("/kind", json!("interrupt"), "disagrees with before"),
+        ("/kind", json!("stopped_idle"), "disagrees with before"),
+        ("/kind", json!("halted_idle"), "disagrees with before"),
         ("/instruction/data", json!("+e71"), "hexadecimal"),
         ("/instruction/data", json!("4\u{f1}7"), "hexadecimal"),
         ("/instruction/data", json!("not hex!"), "hexadecimal"),
@@ -490,6 +491,47 @@ fn a_record_that_breaks_the_schema_is_refused() {
         let object = record.pointer_mut(parent).unwrap().as_object_mut();
         object.unwrap().insert(key.into(), value);
         assert!(parse_line(&record.to_string()).is_err(), "unknown key");
+    }
+    let mut trace_pending = good.clone();
+    trace_pending["before"]["trace_pending"] = json!(true);
+    trace_pending["kind"] = json!("trace");
+    let message = parse_line(&trace_pending.to_string()).unwrap_err();
+    assert!(message.contains("only instruction"), "{message}");
+}
+
+/// A record whose kind disagrees with its before is refused, as the schema says.
+#[test]
+fn a_kind_must_agree_with_its_before() {
+    let good: Value = serde_json::from_str(&record_to_json(&one_record())).unwrap();
+    let cases: [(&str, Value); 5] = [
+        ("instruction", json!({})),
+        ("trace", json!({"trace_pending": true})),
+        ("stopped_idle", json!({"stopped": true})),
+        ("halted_idle", json!({"halted": true})),
+        ("interrupt", json!({"sr": 0x2000, "ipl": 1})),
+    ];
+    for (kind, change) in &cases {
+        let kind = *kind;
+        let mut record = good.clone();
+        record["kind"] = json!(kind);
+        record["instruction"] = Value::Null;
+        for (key, value) in change.as_object().unwrap() {
+            record["before"][key.as_str()] = value.clone();
+        }
+        assert!(parse_line(&record.to_string()).is_ok(), "{kind}");
+        for (other, _) in &cases {
+            let other = *other;
+            if other == kind {
+                continue;
+            }
+            let mut disagreeing = record.clone();
+            disagreeing["kind"] = json!(other);
+            let message = parse_line(&disagreeing.to_string()).unwrap_err();
+            assert!(
+                message.contains("disagrees with before"),
+                "{other} on {kind}: {message}"
+            );
+        }
     }
 }
 
