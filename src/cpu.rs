@@ -281,11 +281,8 @@ impl<B: Bus> M68000<B> {
             self.trace_pending = false;
             self.opcode = self.ir; // the boundary hand-over (see interrupt)
             let pc = self.next_pc();
-            let entered = self.exception(VECTOR_TRACE, pc, 4, None, false);
-            if entered.is_ok() {
-                self.stopped = false;
-            }
-            entered
+            self.stopped = false; // first, as in interrupt: the entry itself may fault
+            self.exception(VECTOR_TRACE, pc, 4, None, false)
         } else if level != 0
             && (u16::from(level) > (self.sr >> 8) & 7 || (level == 7 && self.nmi_edge))
         {

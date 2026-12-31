@@ -626,6 +626,24 @@ fn set_pc_refuses_an_odd_address_and_ends_a_stop() {
     assert!(!cpu.stopped && cpu.program_counter() == 0x2000);
 }
 
+/// `test_stop_has_ended_when_its_trace_entry_faults` (2026-12-31): an odd trace vector, and the
+/// address error's handler runs on.
+#[test]
+fn stop_has_ended_when_its_trace_entry_faults() {
+    let mut cpu = cpu();
+    restart(&mut cpu, &[0x4E72, 0x2000], 0xA000);
+    cpu.bus.set_long(9 * 4, 0x3001);
+    cpu.bus.set_long(3 * 4, 0x2000);
+    cpu.bus.load(0x2000, &[0x7001, 0x7002]);
+    cpu.step();
+    assert!(cpu.stopped);
+    cpu.step();
+    assert!(!cpu.stopped);
+    cpu.step();
+    cpu.step();
+    assert_eq!(cpu.r[0], 2);
+}
+
 /// `test_the_stack_pointers_can_be_read_and_written_in_either_mode`: PRM 1.3.
 #[test]
 fn the_two_stack_pointers_in_either_mode() {

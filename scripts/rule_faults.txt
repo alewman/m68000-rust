@@ -292,9 +292,7 @@
 +    pub(crate) fn op_stop(&mut self, _opcode: u16) -> Step {
 +        if self.sr & S == 0xFFFF {
 == traced-stop | test_interrupts.a_traced_stop_takes_the_trace_exception | src/cpu.rs
--            if entered.is_ok() {
--                self.stopped = false;
--            }
+-            self.stopped = false; // first, as in interrupt: the entry itself may fault
 == e-clock | test_interrupts.autovector_wait_follows_the_e_clock_phase | src/cpu.rs
 -if phase < 7 {
 +if phase < 8 {
