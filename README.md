@@ -95,8 +95,10 @@ that this crate is the reference in another language. They do not show that eith
 | 6 | SingleStepTests/680x0, 1,000,060 cases from a second emulator, sorted by cause of disagreement | the same table as the reference's, line for line (787,660 agree) |
 | 7 | the clock at which each instruction samples the interrupt inputs, for every opcode but STOP, with 0 and with 5 registers in a MOVEM list, on both cores | 131,070 lines identical |
 
-All seven were last run on 2026-12-25 at commit `b3783d7`, which added `ipl_sample_clock`, and
-pass; `src/` has not changed since. Rungs 1, 4, 5 and 7 and `cargo test` were rerun on 2026-12-29.
+All seven were last run on 2026-12-31 at commit `0995b67` against m68000-python `652675a` (the
+reference's main after the reader mends): `src/trace.rs` and `src/conformance.rs` follow that
+commit's readers (`f5877bb`, `14aa420`, `b92a2fa`), while the core is `de16351`'s. Rungs 1, 4, 5
+and 7 and `cargo test` were also run against the pin `de16351` on 2026-12-29.
 `scripts/seeded_faults.py` breaks the `ipl_sample_clock` rule in nine places, one at a time, and
 `tests/ipl_sample.rs` catches all nine. Two other faults, put in by hand (2026-10-02), each made
 rung 2 fail and one of them rung 6 as well. `scripts/seeded_faults.py --rules` breaks one rule of
@@ -109,7 +111,7 @@ reference needs Python 3.11 or newer with its `venv` module (on Debian and Ubunt
 its own).
 
 ```console
-cargo test --release                                   # 48 tests, seconds, needs nothing else
+cargo test --release                                   # 53 tests, seconds, needs nothing else
 scripts/fetch_test_vectors.sh && scripts/rung2.sh      # SingleStepTests/m68000 at its pin, then rung 2
 scripts/rung4.sh                                       # the BCD tables
 scripts/fetch_m68000python.sh && scripts/rung1.sh && scripts/rung5.sh && scripts/rung7.sh   # the reference at its pin
