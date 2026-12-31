@@ -186,7 +186,8 @@ fn malformed_manifests_are_refused() {
 
 /// `test_the_queue_is_filled_from_memory_when_initial_does_not_give_it` and
 /// `test_file_segments_resolve_beside_the_manifest`, with what `_bytes` makes of `offset` and
-/// `length`: cut at the end of the file, and nothing left is refused for memory only.
+/// `length`: the bytes named, an end past the file refused, and nothing left refused for
+/// memory only.
 #[test]
 fn the_queue_and_file_segments() {
     let queue = |change| {
@@ -198,19 +199,19 @@ fn the_queue_and_file_segments() {
     assert_eq!(queue(given), (1, 2));
     let folder = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
     std::fs::write(folder.join("program.bin"), b"\xFF\xFF\x70\x05\x4E\x71").unwrap();
-    let cases: [(Value, Option<&[u16]>); 12] = [
+    let cases: [(Value, Option<&[u16]>); 15] = [
         (json!({}), Some(&[0xFFFF, 0x7005, 0x4E71])),
         (json!({"offset": 2}), Some(&[0x7005, 0x4E71])),
         (json!({"length": 4}), Some(&[0xFFFF, 0x7005])),
         (json!({"offset": 2, "length": 2}), Some(&[0x7005])),
-        (json!({"offset": 2, "length": 5}), Some(&[0x7005, 0x4E71])),
-        (
-            json!({"offset": 2, "length": u64::MAX}),
-            Some(&[0x7005, 0x4E71]),
-        ),
+        (json!({"offset": 2, "length": 4}), Some(&[0x7005, 0x4E71])),
+        (json!({"offset": 6, "length": 0}), Some(&[])),
         (json!({"offset": 6}), Some(&[])),
-        (json!({"offset": 7, "length": 1}), Some(&[])),
         (json!({"length": 0}), Some(&[])),
+        (json!({"offset": 2, "length": 5}), None),
+        (json!({"offset": 2, "length": u64::MAX}), None),
+        (json!({"offset": u64::MAX, "length": 1}), None),
+        (json!({"offset": 7, "length": 1}), None),
         (json!({"offset": 7}), None),
         (json!({"offset": -1}), None),
         (json!({"length": -1}), None),
@@ -232,6 +233,45 @@ fn the_queue_and_file_segments() {
             bytes.map(|b| vec![(0x1000, b)])
         );
     }
+    let reads = manifest_from_json(
+        &document(
+            NOP,
+            json!({"host": "replay", "replay":
+                {"devices": [], "reads": {"file": "program.bin", "offset": 2, "length": 5}}}),
+        ),
+        &folder,
+    )
+    .unwrap_err();
+    assert!(
+        reads.contains("replay.reads: offset + length is 7, past the file's 6 bytes"),
+        "{reads}"
+    );
+    let memory = manifest_from_json(
+        &document(
+            "",
+            json!({"memory": [{"address": 0x1000, "file": "program.bin", "length": 7}]}),
+        ),
+        &folder,
+    )
+    .unwrap_err();
+    assert!(
+        memory.contains("memory[0]: offset + length is 7, past the file's 6 bytes"),
+        "{memory}"
+    );
+    let overflow = manifest_from_json(
+        &document(
+            NOP,
+            json!({"host": "replay", "replay":
+                {"devices": [], "reads":
+                    {"file": "program.bin", "offset": u64::MAX, "length": 1}}}),
+        ),
+        &folder,
+    )
+    .unwrap_err();
+    assert!(
+        overflow.contains("offset + length is 18446744073709551616, past the file's 6 bytes"),
+        "{overflow}"
+    );
 }
 
 /// `test_reset_reads_the_vectors...` and `test_a_reset_event_restarts_without_a_record`.

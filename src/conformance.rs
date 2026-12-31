@@ -108,7 +108,8 @@ fn uint(value: &Value, name: &str, maximum: u64) -> Result<u64, String> {
     }
 }
 
-/// The bytes of a `file` entry from `offset`, `length` of them or as many as there are.
+/// The bytes of a `file` entry from `offset`, `length` of them (to the end when absent);
+/// past the end of the file is refused.
 fn file_bytes(item: &Map<String, Value>, name: &str, base: &Path) -> Result<Vec<u8>, String> {
     let file = item["file"]
         .as_str()
@@ -125,12 +126,21 @@ fn file_bytes(item: &Map<String, Value>, name: &str, base: &Path) -> Result<Vec<
         value.map(|value| uint(value, &format!("{name}.{key}"), u64::MAX))
     };
     let offset = part("offset").unwrap_or(Ok(0))?;
-    match part("length") {
-        Some(length) => data.truncate(offset.saturating_add(length?).min(size) as usize),
-        None if offset > size => return Err(format!("{name}.offset is past the end of the file")),
-        None => {}
-    }
-    data.drain(..offset.min(data.len() as u64) as usize);
+    let length = match part("length") {
+        Some(length) => length?,
+        None => size.saturating_sub(offset),
+    };
+    let end = offset
+        .checked_add(length)
+        .filter(|&end| end <= size)
+        .ok_or_else(|| {
+            format!(
+                "{name}: offset + length is {}, past the file's {size} bytes",
+                u128::from(offset) + u128::from(length)
+            )
+        })?;
+    data.truncate(end as usize);
+    data.drain(..offset as usize);
     Ok(data)
 }
 
