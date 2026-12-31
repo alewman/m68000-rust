@@ -10,6 +10,22 @@ Every rung shows agreement with m68000-python, the Python reference, or with a t
 reference also runs. None is evidence about a real 68000; for that, read the reference's
 `docs/claims.md`.
 
+## A second model beside the crate (2026-12-31)
+
+`tests/second_model/` is another 68000, written from m68000-python's documents, which plans an
+instruction whole and then plays the plan. It is compared with the crate on every first word,
+random programs, host calls and bus errors: every field of `CpuState`, the clocks, and every
+access in its order. Both rest on the same documents, so their agreement says nothing about a
+real 68000. It was written at `e11b724`, where the crate slept on after a STOP whose trace entry
+faulted; `7640513` mended that, and nothing differs since. `src/` is `7640513`'s.
+
+| Check | Result |
+| --- | --- |
+| `cargo fmt --check`; `cargo clippy --release --all-targets -- -D warnings` | clean; clean |
+| `cargo test --release` | 68 pass (the table below and manual_rules 24, second_model 14) |
+| `python3 scripts/test_scripts.py` | 10 tests pass |
+| Rungs 1 to 7 and the seeded faults | not run for this change, which is tests only |
+
 ## The trace reader follows m68000-python 652675a (2026-12-31, branch `reader-mends-2026-12-31`)
 
 m68000-python's `f5877bb`, `14aa420` and `b92a2fa` (at `652675a`) tighten the conformance

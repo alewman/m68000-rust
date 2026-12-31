@@ -111,7 +111,7 @@ reference needs Python 3.11 or newer with its `venv` module (on Debian and Ubunt
 its own).
 
 ```console
-cargo test --release                                   # 53 tests, seconds, needs nothing else
+cargo test --release                                   # 68 tests, seconds, needs nothing else
 scripts/fetch_test_vectors.sh && scripts/rung2.sh      # SingleStepTests/m68000 at its pin, then rung 2
 scripts/rung4.sh                                       # the BCD tables
 scripts/fetch_m68000python.sh && scripts/rung1.sh && scripts/rung5.sh && scripts/rung7.sh   # the reference at its pin
